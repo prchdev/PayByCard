@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: campaigns, error: campErr } = await supabase
       .from("mobile_notification_campaigns")
-      .select("id, title, message, image_url, frequency, start_date, end_date, push_time_from, push_time_to")
+      .select("id, title, message, image_url, link_url, frequency, start_date, end_date, push_time_from, push_time_to")
       .eq("status", "active")
       .eq("push_enabled", true)
       .lte("start_date", todayDate)
@@ -217,7 +217,10 @@ Deno.serve(async (req: Request) => {
             priority: "high",
             channelId: "default",
             badge: 1,
-            data: { campaign_id: campaign.id },
+            data: {
+              campaign_id: campaign.id,
+              ...(campaign.link_url ? { link_url: campaign.link_url, url: campaign.link_url } : {}),
+            },
           };
           if (t.platform === "android") {
             msg.vibrate = [0, 250, 250, 250];
@@ -341,7 +344,7 @@ Deno.serve(async (req: Request) => {
             type: "campaign",
             title: campaign.title,
             body: campaign.message,
-            data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
+            data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}), ...(campaign.link_url ? { link_url: campaign.link_url, url: campaign.link_url } : {}) },
             campaign_id: campaign.id,
             image_url: campaign.image_url || null,
             notification_format: campaign.image_url ? "image" : "text",

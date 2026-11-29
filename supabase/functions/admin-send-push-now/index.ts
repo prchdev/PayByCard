@@ -137,7 +137,7 @@ serveAdmin(async (req: Request) => {
 
     const { data: campaign, error: campErr } = await supabase
       .from("mobile_notification_campaigns")
-      .select("id, title, message, image_url, frequency, status")
+      .select("id, title, message, image_url, link_url, frequency, status")
       .eq("id", campaignId)
       .maybeSingle();
 
@@ -224,7 +224,10 @@ serveAdmin(async (req: Request) => {
           priority: "high",
           channelId: "default",
           badge: 1,
-          data: { campaign_id: campaign.id },
+          data: {
+            campaign_id: campaign.id,
+            ...(campaign.link_url ? { link_url: campaign.link_url, url: campaign.link_url } : {}),
+          },
         };
         if (t.platform === "android") {
           msg.vibrate = [0, 250, 250, 250];
@@ -336,7 +339,7 @@ serveAdmin(async (req: Request) => {
           type: "campaign",
           title: campaign.title,
           body: campaign.message,
-          data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
+          data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}), ...(campaign.link_url ? { link_url: campaign.link_url, url: campaign.link_url } : {}) },
           campaign_id: campaign.id,
           image_url: campaign.image_url || null,
           notification_format: campaign.image_url ? "image" : "text",

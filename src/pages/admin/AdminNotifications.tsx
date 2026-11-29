@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import {
   Bell, Plus, Save, X, AlertCircle, CheckCircle, Loader2,
   Pencil, Calendar, Clock, Repeat, Image as ImageIcon, SquarePen,
-  Ban, Send, Zap,
+  Ban, Send, Zap, Link as LinkIcon,
 } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAdminPermission } from './useAdminPermission';
@@ -16,6 +16,7 @@ interface NotificationCampaign {
   title: string;
   message: string;
   image_url: string | null;
+  link_url: string | null;
   start_date: string;
   end_date: string;
   push_time_from: string;
@@ -36,6 +37,7 @@ interface CampaignFormData {
   title: string;
   message: string;
   image_url: string;
+  link_url: string;
   start_date: string;
   end_date: string;
   push_time_from: string;
@@ -48,6 +50,7 @@ const EMPTY_FORM: CampaignFormData = {
   title: '',
   message: '',
   image_url: '',
+  link_url: '',
   start_date: new Date().toISOString().slice(0, 10),
   end_date: new Date().toISOString().slice(0, 10),
   push_time_from: '09:00',
@@ -170,6 +173,7 @@ export default function AdminNotifications() {
       title: campaign.title,
       message: campaign.message,
       image_url: campaign.image_url || '',
+      link_url: campaign.link_url || '',
       start_date: campaign.start_date,
       end_date: campaign.end_date,
       push_time_from: campaign.push_time_from,
@@ -564,6 +568,34 @@ export default function AdminNotifications() {
                 onChange={handleImageUpload}
                 className="hidden"
               />
+            </div>
+
+            {/* Link to Open (optional) */}
+            <div>
+              <label
+                htmlFor="link_url"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
+                Link to Open <span className="text-gray-400 font-normal">(optional)</span>
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <LinkIcon className="w-5 h-5 text-gray-400" />
+                </div>
+                <input
+                  type="url"
+                  id="link_url"
+                  value={formData.link_url}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, link_url: e.target.value }))
+                  }
+                  className="w-full pl-12 pr-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-[#8c76f0] focus:ring-4 focus:ring-purple-50 outline-none transition-all"
+                  placeholder="https://example.com/offer-page"
+                />
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                When provided, tapping the notification opens this link instead of the app
+              </p>
             </div>
 
             {/* Date range */}

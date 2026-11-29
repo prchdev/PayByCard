@@ -22,6 +22,9 @@ interface ExpoPushMessage {
   data?: Record<string, unknown>;
   "mutable-content"?: number;
   richContent?: { image?: string };
+  channelId?: string;
+  vibrate?: number[];
+  badge?: number;
 }
 
 interface ExpoPushTicket {
@@ -198,8 +201,13 @@ Deno.serve(async (req: Request) => {
             body: campaign.message,
             sound: "default",
             priority: "high",
+            channelId: "default",
+            badge: 1,
             data: { campaign_id: campaign.id },
           };
+          if (t.platform === "android") {
+            msg.vibrate = [0, 250, 250, 250];
+          }
           if (campaign.image_url) {
             msg["mutable-content"] = 1;
             msg.richContent = { image: campaign.image_url };
@@ -302,35 +310,26 @@ Deno.serve(async (req: Request) => {
         await supabase.from("mobile_notification_logs").insert(logRows);
 
         // Create in-app notification rows for tokens that were actually sent.
-        // Check for existing rows first to avoid duplicates from re-runs or app-side inserts.
+        // A unique constraint on (user_id, campaign_id) prevents duplicates —
+        // if the app already inserted one, our insert uses onConflict to do nothing.
         const successfulTokens = batch.filter((_: any, idx: number) => logRows[idx].status === "delivered");
         if (successfulTokens.length > 0) {
-          const successfulUserIds = successfulTokens.map((t: any) => t.user_id);
-
-          // Check which users already have an in-app notification for this campaign
-          const { data: existingNotifs } = await supabase
+          const notifRows = successfulTokens.map((t: any) => ({
+            user_id: t.user_id,
+            type: "campaign",
+            title: campaign.title,
+            body: campaign.message,
+            data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
+            campaign_id: campaign.id,
+            image_url: campaign.image_url || null,
+            notification_format: campaign.image_url ? "image" : "text",
+            is_read: false,
+          }));
+          await supabase
             .from("mobile_notifications")
-            .select("user_id")
-            .eq("campaign_id", campaign.id)
-            .in("user_id", successfulUserIds);
-
-          const usersWithExistingNotif = new Set((existingNotifs || []).map((n: any) => n.user_id));
-          const newNotifTokens = successfulTokens.filter((t: any) => !usersWithExistingNotif.has(t.user_id));
-
-          if (newNotifTokens.length > 0) {
-            const notifRows = newNotifTokens.map((t: any) => ({
-              user_id: t.user_id,
-              type: "campaign",
-              title: campaign.title,
-              body: campaign.message,
-              data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
-              campaign_id: campaign.id,
-              image_url: campaign.image_url || null,
-              notification_format: campaign.image_url ? "image" : "text",
-              is_read: false,
-            }));
-            await supabase.from("mobile_notifications").insert(notifRows);
-          }
+            .insert(notifRows)
+            .onConflict("(user_id, campaign_id)")
+            .ignore();
         }
       }
     }

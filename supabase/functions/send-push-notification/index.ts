@@ -168,10 +168,15 @@ Deno.serve(async (req: Request) => {
 
       if (tokErr || !tokens || tokens.length === 0) continue;
 
-      // Send to all active tokens (users may have multiple devices)
+      // Deduplicate: keep only the newest active token per user.
+      // Users accumulate stale tokens from reinstalls/updates; sending to all
+      // of them causes duplicate notifications (one per token) on the device.
+      const seenUserIds = new Set<string>();
       const eligibleTokens: any[] = [];
       for (const t of tokens) {
         if (alreadyPushedUserIds.has(t.user_id)) continue;
+        if (seenUserIds.has(t.user_id)) continue;
+        seenUserIds.add(t.user_id);
         eligibleTokens.push(t);
       }
 

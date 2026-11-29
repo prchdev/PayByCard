@@ -64,9 +64,6 @@ Deno.serve(withUserSession(async (req: Request) => {
       );
     }
 
-    // Reactivate this token if it was previously deactivated (e.g. app reinstall or token refresh).
-    // Do NOT deactivate other tokens for the same user — they may belong to additional devices.
-
     // Upsert: if token already exists for this user, update; otherwise insert
     const { error } = await supabase
       .from("mobile_push_tokens")
@@ -106,6 +103,16 @@ Deno.serve(withUserSession(async (req: Request) => {
         });
       }
     }
+
+    // Deactivate all OTHER active tokens for this user — a new token registration
+    // means the app was reinstalled or the OS refreshed the token. Old tokens are
+    // stale and sending to them causes duplicate notifications or silent drops.
+    await supabase
+      .from("mobile_push_tokens")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("user_id", user_id)
+      .neq("push_token", push_token.trim())
+      .eq("is_active", true);
 
     return new Response(
       JSON.stringify({ message: "Push token registered successfully" }),

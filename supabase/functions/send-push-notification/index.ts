@@ -12,6 +12,7 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const BATCH_SIZE = 100;
 const RECEIPT_DELAY_MS = 3000;
+const MAX_CAMPAIGNS_PER_TICK = 2;
 
 interface ExpoPushMessage {
   to: string;
@@ -135,11 +136,23 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // Sort campaigns: daily first (recurring priority), then once-campaigns by start_date desc (newest first)
+    const sortedCampaigns = [...campaigns].sort((a: any, b: any) => {
+      if (a.frequency === "daily" && b.frequency !== "daily") return -1;
+      if (a.frequency !== "daily" && b.frequency === "daily") return 1;
+      return (b.start_date || "").localeCompare(a.start_date || "");
+    });
+
     let totalSent = 0;
     let totalFailed = 0;
     const tokensToDeactivate: string[] = [];
 
-    for (const campaign of campaigns) {
+    // Track how many campaigns each user has been pushed to in this tick.
+    // This prevents flooding a user with 18 notifications at once when they
+    // have a freshly registered token with no prior push logs.
+    const userPushCountThisTick = new Map<string, number>();
+
+    for (const campaign of sortedCampaigns) {
       let alreadyPushedUserIds: Set<string> = new Set();
 
       // Only consider logs created by the push system (action IS NULL), not app-side
@@ -178,13 +191,14 @@ Deno.serve(async (req: Request) => {
       if (tokErr || !tokens || tokens.length === 0) continue;
 
       // Deduplicate: keep only the newest active token per user.
-      // Users accumulate stale tokens from reinstalls/updates; sending to all
-      // of them causes duplicate notifications (one per token) on the device.
+      // Also skip users who already received MAX_CAMPAIGNS_PER_TICK pushes this tick.
       const seenUserIds = new Set<string>();
       const eligibleTokens: any[] = [];
       for (const t of tokens) {
         if (alreadyPushedUserIds.has(t.user_id)) continue;
         if (seenUserIds.has(t.user_id)) continue;
+        const tickCount = userPushCountThisTick.get(t.user_id) || 0;
+        if (tickCount >= MAX_CAMPAIGNS_PER_TICK) continue;
         seenUserIds.add(t.user_id);
         eligibleTokens.push(t);
       }
@@ -306,6 +320,14 @@ Deno.serve(async (req: Request) => {
 
         totalSent += batchSuccess;
         totalFailed += batchFailed;
+
+        // Track per-user push count for this tick
+        for (let idx = 0; idx < batch.length; idx++) {
+          if (logRows[idx]?.status === "delivered") {
+            const uid = batch[idx].user_id;
+            userPushCountThisTick.set(uid, (userPushCountThisTick.get(uid) || 0) + 1);
+          }
+        }
 
         await supabase.from("mobile_notification_logs").insert(logRows);
 

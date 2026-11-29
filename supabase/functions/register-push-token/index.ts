@@ -64,55 +64,44 @@ Deno.serve(withUserSession(async (req: Request) => {
       );
     }
 
-    // Upsert: if token already exists for this user, update; otherwise insert
-    const { error } = await supabase
+    // Check if this token already exists for this user
+    const { data: existingToken } = await supabase
       .from("mobile_push_tokens")
-      .upsert(
-        {
-          user_id,
-          push_token: push_token.trim(),
-          platform: platform || "unknown",
-          app_version: app_version || null,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id,push_token" }
-      );
+      .select("id, is_active, created_at")
+      .eq("user_id", user_id)
+      .eq("push_token", push_token.trim())
+      .maybeSingle();
 
-    if (error) {
-      // If no unique constraint, try insert-or-update manually
-      const { data: existing } = await supabase
+    const isExistingToken = !!existingToken;
+
+    if (existingToken) {
+      // Reactivate this token if it was deactivated
+      await supabase
         .from("mobile_push_tokens")
-        .select("id")
-        .eq("user_id", user_id)
-        .eq("push_token", push_token.trim())
-        .maybeSingle();
-
-      if (existing) {
-        await supabase
-          .from("mobile_push_tokens")
-          .update({ is_active: true, platform: platform || "unknown", app_version: app_version || null, updated_at: new Date().toISOString() })
-          .eq("id", existing.id);
-      } else {
-        await supabase.from("mobile_push_tokens").insert({
-          user_id,
-          push_token: push_token.trim(),
-          platform: platform || "unknown",
-          app_version: app_version || null,
-          is_active: true,
-        });
-      }
+        .update({ is_active: true, platform: platform || "unknown", app_version: app_version || null, updated_at: new Date().toISOString() })
+        .eq("id", existingToken.id);
+    } else {
+      // Genuinely new token — insert it
+      await supabase.from("mobile_push_tokens").insert({
+        user_id,
+        push_token: push_token.trim(),
+        platform: platform || "unknown",
+        app_version: app_version || null,
+        is_active: true,
+      });
     }
 
-    // Deactivate all OTHER active tokens for this user — a new token registration
-    // means the app was reinstalled or the OS refreshed the token. Old tokens are
-    // stale and sending to them causes duplicate notifications or silent drops.
-    await supabase
-      .from("mobile_push_tokens")
-      .update({ is_active: false, updated_at: new Date().toISOString() })
-      .eq("user_id", user_id)
-      .neq("push_token", push_token.trim())
-      .eq("is_active", true);
+    // Only deactivate other tokens if this is a genuinely NEW token (not seen before).
+    // If the app is re-registering an existing cached token, we must NOT deactivate
+    // other tokens — the truly current token might be a different, newer one.
+    if (!isExistingToken) {
+      await supabase
+        .from("mobile_push_tokens")
+        .update({ is_active: false, updated_at: new Date().toISOString() })
+        .eq("user_id", user_id)
+        .neq("push_token", push_token.trim())
+        .eq("is_active", true);
+    }
 
     return new Response(
       JSON.stringify({ message: "Push token registered successfully" }),

@@ -163,8 +163,10 @@ serveAdmin(async (req: Request) => {
     if (campaign.frequency === "once" && !resetLogs) {
       const { data: allLogs } = await supabase
         .from("mobile_notification_logs")
-        .select("user_id")
-        .eq("campaign_id", campaignId);
+        .select("user_id, status")
+        .eq("campaign_id", campaignId)
+        .is("action", null)
+        .in("status", ["delivered", "failed"]);
 
       if (allLogs) {
         alreadyPushedUserIds = new Set(
@@ -316,21 +318,35 @@ serveAdmin(async (req: Request) => {
 
       await supabase.from("mobile_notification_logs").insert(logRows);
 
-      // Create in-app notification rows only for tokens that were actually sent
+      // Create in-app notification rows only for tokens that were actually sent.
+      // Check for existing rows first to avoid duplicates from re-runs or app-side inserts.
       const successfulTokens = batch.filter((_: any, idx: number) => logRows[idx].status === "delivered");
       if (successfulTokens.length > 0) {
-        const notifRows = successfulTokens.map((t: any) => ({
-          user_id: t.user_id,
-          type: "campaign",
-          title: campaign.title,
-          body: campaign.message,
-          data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
-          campaign_id: campaign.id,
-          image_url: campaign.image_url || null,
-          notification_format: campaign.image_url ? "image" : "text",
-          is_read: false,
-        }));
-        await supabase.from("mobile_notifications").insert(notifRows);
+        const successfulUserIds = successfulTokens.map((t: any) => t.user_id);
+
+        const { data: existingNotifs } = await supabase
+          .from("mobile_notifications")
+          .select("user_id")
+          .eq("campaign_id", campaign.id)
+          .in("user_id", successfulUserIds);
+
+        const usersWithExistingNotif = new Set((existingNotifs || []).map((n: any) => n.user_id));
+        const newNotifTokens = successfulTokens.filter((t: any) => !usersWithExistingNotif.has(t.user_id));
+
+        if (newNotifTokens.length > 0) {
+          const notifRows = newNotifTokens.map((t: any) => ({
+            user_id: t.user_id,
+            type: "campaign",
+            title: campaign.title,
+            body: campaign.message,
+            data: { campaign_id: campaign.id, ...(campaign.image_url ? { image_url: campaign.image_url } : {}) },
+            campaign_id: campaign.id,
+            image_url: campaign.image_url || null,
+            notification_format: campaign.image_url ? "image" : "text",
+            is_read: false,
+          }));
+          await supabase.from("mobile_notifications").insert(notifRows);
+        }
       }
     }
 

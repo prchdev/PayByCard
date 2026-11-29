@@ -345,7 +345,7 @@ serveAdmin(async (req: Request) => {
         await supabase
           .from("mobile_notifications")
           .insert(notifRows)
-          .onConflict("(user_id, campaign_id)")
+          .onConflict("user_id,campaign_id")
           .ignore();
       }
     }

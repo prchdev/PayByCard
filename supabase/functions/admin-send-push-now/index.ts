@@ -10,9 +10,7 @@ const corsHeaders = {
 };
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
-const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const BATCH_SIZE = 100;
-const RECEIPT_DELAY_MS = 3000;
 
 interface ExpoPushMessage {
   to: string;
@@ -31,12 +29,6 @@ interface ExpoPushMessage {
 interface ExpoPushTicket {
   status: "ok" | "error";
   id?: string;
-  message?: string;
-  details?: { error?: string };
-}
-
-interface ExpoReceipt {
-  status: "ok" | "error";
   message?: string;
   details?: { error?: string };
 }
@@ -69,32 +61,6 @@ async function sendExpoBatch(
   }
 }
 
-async function checkExpoReceipts(ids: string[]): Promise<Map<string, ExpoReceipt>> {
-  const receipts = new Map<string, ExpoReceipt>();
-  if (ids.length === 0) return receipts;
-
-  try {
-    const resp = await fetch(EXPO_RECEIPTS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ ids }),
-    });
-
-    if (!resp.ok) return receipts;
-
-    const json = await resp.json();
-    if (json.data) {
-      for (const [id, receipt] of Object.entries(json.data)) {
-        receipts.set(id, receipt as ExpoReceipt);
-      }
-    }
-  } catch {
-    // If receipts check fails, treat as unknown — don't deactivate tokens
-  }
-  return receipts;
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 serveAdmin(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -257,22 +223,6 @@ serveAdmin(async (req: Request) => {
         continue;
       }
 
-      // Collect ticket IDs for receipt checking
-      const ticketIdByIndex: (string | null)[] = batch.map((_, idx) => {
-        const ticket = tickets[idx];
-        if (ticket && ticket.status === "ok" && ticket.id) {
-          return ticket.id;
-        }
-        return null;
-      });
-      const ticketIds = ticketIdByIndex.filter((id): id is string => id !== null);
-
-      // Wait briefly for Expo to process, then check receipts
-      if (ticketIds.length > 0) {
-        await sleep(RECEIPT_DELAY_MS);
-      }
-      const receipts = await checkExpoReceipts(ticketIds);
-
       let batchSuccess = 0;
       let batchFailed = 0;
       const nowIso = new Date().toISOString();
@@ -293,25 +243,6 @@ serveAdmin(async (req: Request) => {
             status: "failed",
             error_message: errMsg,
           };
-        }
-
-        const tid = ticketIdByIndex[idx];
-        if (tid) {
-          const receipt = receipts.get(tid);
-          if (receipt && receipt.status === "error") {
-            batchFailed++;
-            const errMsg = receipt.message || receipt.details?.error || "Delivery failed";
-            if (receipt.details?.error === "DeviceNotRegistered") {
-              tokensToDeactivate.push(t.push_token);
-            }
-            return {
-              campaign_id: campaign.id,
-              user_id: t.user_id,
-              pushed_at: nowIso,
-              status: "failed",
-              error_message: errMsg,
-            };
-          }
         }
 
         batchSuccess++;
@@ -378,7 +309,7 @@ serveAdmin(async (req: Request) => {
   } catch (err) {
     console.error("Error in admin-send-push-now:", err);
     return new Response(
-      JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
+      JSON.stringify({ error: err instanceof Error ? err.message : "An unexpected error occurred. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

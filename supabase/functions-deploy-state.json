@@ -203,7 +203,7 @@
     },
     "admin-send-push-now": {
       "hasChanged": false,
-      "hash": "7603cc566646def726ba525939e592edd0818d9e42a77f9204c7d2cf355671f6440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "8bfbde00d3d2a37ac6692ea1f8c480fd92a72b0335eaaaf18a2b7b40e4a605e0440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "admin-toggle-account-status": {
       "hasChanged": false,
@@ -579,7 +579,7 @@
     },
     "send-push-notification": {
       "hasChanged": false,
-      "hash": "145b6f5c7d53e59193e968a2167a0dd954e66dcb45e8f1b6877948e056e26bcc440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "f48e3bed539f2da575b82fffc9ce065f071f7f8eb70b1e890b68358b7b21c12e440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "send-sms": {
       "hasChanged": false,

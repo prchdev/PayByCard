@@ -262,7 +262,7 @@ serveAdmin(async (req: Request) => {
 
       // Create in-app notification rows only for tokens that were actually sent.
       // A unique constraint on (user_id, campaign_id) prevents duplicates —
-      // if the app already inserted one, our insert uses onConflict to do nothing.
+      // if the app already inserted one, a duplicate insert will error and we ignore it.
       const successfulTokens = batch.filter((_: any, idx: number) => logRows[idx].status === "delivered");
       if (successfulTokens.length > 0) {
         const notifRows = successfulTokens.map((t: any) => ({
@@ -276,11 +276,12 @@ serveAdmin(async (req: Request) => {
           notification_format: campaign.image_url ? "image" : "text",
           is_read: false,
         }));
-        await supabase
+        const { error: notifErr } = await supabase
           .from("mobile_notifications")
-          .insert(notifRows)
-          .onConflict("user_id,campaign_id")
-          .ignore();
+          .insert(notifRows);
+        if (notifErr && notifErr.code !== "23505") {
+          console.error("Failed to insert notification rows:", notifErr);
+        }
       }
     }
 

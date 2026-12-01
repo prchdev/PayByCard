@@ -238,13 +238,24 @@ serveUser(async (req: Request) => {
         const userFullNameTokens = tokenize(userExists.full_name || "");
         if (userFullNameTokens.length) candidateOrders.push(userFullNameTokens);
 
+        // Business-KYCed accounts may also hold bank accounts in the
+        // approved business name.
+        const { data: bizRecord } = await supabase
+          .from("kyc_business_info")
+          .select("business_name, status")
+          .eq("user_id", userId)
+          .eq("status", "verified")
+          .maybeSingle();
+        const businessNameTokens = tokenize(bizRecord?.business_name || "");
+        if (businessNameTokens.length) candidateOrders.push(businessNameTokens);
+
         const nameMatches = candidateOrders.some((order) => seqEquals(nameTokens, order));
 
         if (!nameMatches) {
           return new Response(
             JSON.stringify({
               error:
-                "Account holder name does not match your KYC name. Bank accounts can only be added if the account is held in your own name as per KYC records.",
+                "Account holder name does not match your KYC name or approved business name. Bank accounts can only be added if the account is held in your own name or your approved business name as per KYC records.",
               name_mismatch: true,
             }),
             { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -652,6 +652,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "admin-delete-notification": {
+      "hasChanged": false,
+      "hash": "8244b577057c41c2753d167368571e4337c7012818273ab76a76bab21d8ab196440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     }
   }
 }

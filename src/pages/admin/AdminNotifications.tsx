@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import {
   Bell, Plus, Save, X, AlertCircle, CheckCircle, Loader2,
   Pencil, Calendar, Clock, Repeat, Image as ImageIcon, SquarePen,
-  Ban, Send, Zap, Link as LinkIcon,
+  Ban, Send, Zap, Link as LinkIcon, Trash2,
 } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAdminPermission } from './useAdminPermission';
@@ -117,6 +117,10 @@ export default function AdminNotifications() {
   const [sendingPush, setSendingPush] = useState<string | null>(null);
   const [confirmSendPush, setConfirmSendPush] = useState<NotificationCampaign | null>(null);
   const [resetPushLogs, setResetPushLogs] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<NotificationCampaign | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -343,6 +347,67 @@ export default function AdminNotifications() {
     }
   };
 
+  const handleDeleteCampaign = async () => {
+    if (!confirmDelete) return;
+    setDeletingId(confirmDelete.id);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-delete-notification`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ adminId, campaignId: confirmDelete.id }),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Failed to delete campaign');
+
+      setMessage({ type: 'success', text: data.message || 'Campaign deleted successfully' });
+      setConfirmDelete(null);
+      fetchCampaigns();
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Failed to delete campaign',
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    setDeletingAll(true);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-delete-notification`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ adminId, all: true }),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Failed to delete notifications');
+
+      setMessage({ type: 'success', text: data.message || 'All notifications deleted successfully' });
+      setConfirmDeleteAll(false);
+      fetchCampaigns();
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Failed to delete notifications',
+      });
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
   const filteredCampaigns = campaigns.filter((c) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
@@ -397,13 +462,27 @@ export default function AdminNotifications() {
             </p>
           </div>
           {!showForm && canEdit && (
-            <button
-              onClick={handleCreate}
-              className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#8c76f0] to-purple-600 text-white rounded-xl font-medium hover:opacity-90 transition-opacity"
-            >
-              <Plus className="w-5 h-5" />
-              New Campaign
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setConfirmDeleteAll(true)}
+                disabled={deletingAll}
+                className="flex items-center gap-2 px-5 py-2.5 border-2 border-red-300 text-red-600 rounded-xl font-medium hover:bg-red-50 transition-colors disabled:opacity-50"
+              >
+                {deletingAll ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-5 h-5" />
+                )}
+                Delete All
+              </button>
+              <button
+                onClick={handleCreate}
+                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#8c76f0] to-purple-600 text-white rounded-xl font-medium hover:opacity-90 transition-opacity"
+              >
+                <Plus className="w-5 h-5" />
+                New Campaign
+              </button>
+            </div>
           )}
         </div>
 
@@ -968,6 +1047,18 @@ export default function AdminNotifications() {
                                     End
                                   </button>
                                 )}
+                                <button
+                                  onClick={() => setConfirmDelete(c)}
+                                  disabled={deletingId === c.id}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                  {deletingId === c.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-4 h-4" />
+                                  )}
+                                  Delete
+                                </button>
                               </>
                             )}
                           </div>
@@ -1097,6 +1188,102 @@ export default function AdminNotifications() {
                     <Ban className="w-4 h-4" />
                   )}
                   End Campaign
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Delete campaign confirmation modal */}
+        {confirmDelete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              onClick={() => setConfirmDelete(null)}
+            />
+            <div className="relative bg-white rounded-2xl border-2 border-gray-300 max-w-md w-full p-6 shadow-2xl">
+              <div className="flex items-center gap-3 pb-4 border-b border-gray-200">
+                <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center">
+                  <Trash2 className="w-5 h-5 text-red-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">Delete Campaign?</h3>
+              </div>
+              <div className="py-4">
+                <p className="text-sm text-gray-600">
+                  Are you sure you want to permanently delete{' '}
+                  <span className="font-semibold text-gray-900">"{confirmDelete.campaign_name}"</span>?
+                </p>
+                <p className="text-xs text-gray-400 mt-2">
+                  This removes the campaign, its delivery records, and the in-app notifications it
+                  created for users. This action cannot be undone.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
+                <button
+                  onClick={() => setConfirmDelete(null)}
+                  className="px-5 py-2.5 border-2 border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteCampaign}
+                  disabled={deletingId === confirmDelete.id}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-red-500 text-white rounded-xl font-medium hover:bg-red-600 transition-colors disabled:opacity-50"
+                >
+                  {deletingId === confirmDelete.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete all confirmation modal */}
+        {confirmDeleteAll && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              onClick={() => setConfirmDeleteAll(false)}
+            />
+            <div className="relative bg-white rounded-2xl border-2 border-gray-300 max-w-md w-full p-6 shadow-2xl">
+              <div className="flex items-center gap-3 pb-4 border-b border-gray-200">
+                <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center">
+                  <Trash2 className="w-5 h-5 text-red-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">Delete All Notifications?</h3>
+              </div>
+              <div className="py-4">
+                <p className="text-sm text-gray-600">
+                  This will permanently delete{' '}
+                  <span className="font-semibold text-gray-900">all {campaigns.length} campaigns</span>{' '}
+                  along with every in-app notification and delivery record.
+                </p>
+                <p className="text-xs text-gray-400 mt-2">
+                  This action cannot be undone. Users will no longer see any of these notifications
+                  in the mobile app.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
+                <button
+                  onClick={() => setConfirmDeleteAll(false)}
+                  className="px-5 py-2.5 border-2 border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteAll}
+                  disabled={deletingAll}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-red-500 text-white rounded-xl font-medium hover:bg-red-600 transition-colors disabled:opacity-50"
+                >
+                  {deletingAll ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  Delete All
                 </button>
               </div>
             </div>

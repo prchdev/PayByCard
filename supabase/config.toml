@@ -46,6 +46,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.admin-end-notification]
 verify_jwt = false
+[functions.admin-delete-notification]
+verify_jwt = false
 [functions.admin-forgot-password]
 verify_jwt = false
 [functions.admin-gateway-refund]

@@ -121,6 +121,7 @@ Deno.serve(async (req: Request) => {
 
     for (const campaign of sortedCampaigns) {
       let alreadyPushedUserIds: Set<string> = new Set();
+      const deliveredUsersThisCampaign = new Set<string>();
 
       // Only consider logs created by the push system (action IS NULL), not app-side
       // "shown" logs which are created when the app displays in-app notifications.
@@ -247,11 +248,11 @@ Deno.serve(async (req: Request) => {
         totalSent += batchSuccess;
         totalFailed += batchFailed;
 
-        // Track per-user push count for this tick
+        // Track users reached for this campaign — one count per user per campaign,
+        // regardless of how many of their device tokens were sent to
         for (let idx = 0; idx < batch.length; idx++) {
           if (logRows[idx]?.status === "delivered") {
-            const uid = batch[idx].user_id;
-            userPushCountThisTick.set(uid, (userPushCountThisTick.get(uid) || 0) + 1);
+            deliveredUsersThisCampaign.add(batch[idx].user_id);
           }
         }
 
@@ -287,6 +288,11 @@ Deno.serve(async (req: Request) => {
             console.error("Failed to insert notification rows:", notifErr);
           }
         }
+      }
+
+      // Apply the per-tick cap per user (a user with several devices still counts once)
+      for (const uid of deliveredUsersThisCampaign) {
+        userPushCountThisTick.set(uid, (userPushCountThisTick.get(uid) || 0) + 1);
       }
     }
 

@@ -68,19 +68,30 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
-  if (!isInternalCall(req)) {
-    return new Response(
-      JSON.stringify({ error: "Unauthorized" }),
-      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  }
-
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
   try {
+    // Admin / service-role calls pass `isInternalCall`; cron calls instead
+    // present a shared secret header whose value is checked against app_config.
+    if (!isInternalCall(req)) {
+      const presented = req.headers.get("x-pbc-cron-secret") || "";
+      const { data: secretRow } = await supabase
+        .from("app_config")
+        .select("value")
+        .eq("key", "push_cron_secret")
+        .maybeSingle();
+      const valid = !!secretRow && secretRow.value === presented && presented !== "";
+      if (!valid) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     const nowIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     const todayDate = nowIST.toISOString().slice(0, 10);
     const currentTime = nowIST.toTimeString().slice(0, 8);

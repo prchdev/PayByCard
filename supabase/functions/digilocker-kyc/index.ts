@@ -1201,6 +1201,37 @@ async function writeKycRecords(supabase: ReturnType<typeof createClient>, userId
   return { panRecord, addressRecord };
 }
 
+// ── DigiLocker document cache (avoids repeat paid CashFree fetches) ──────────
+async function cacheDigilockerKycData(
+  supabase: ReturnType<typeof createClient>,
+  subjectType: 'user' | 'merchant',
+  subjectId: string,
+  kycData: KycData,
+): Promise<void> {
+  try {
+    const payload = {
+      subject_type: subjectType,
+      subject_id: subjectId,
+      pan_number: (kycData.pan_number || '').toUpperCase(),
+      kyc_data: kycData,
+      updated_at: new Date().toISOString(),
+    };
+    const { data: existing } = await supabase
+      .from('digilocker_kyc_cache')
+      .select('id')
+      .eq('subject_type', subjectType)
+      .eq('subject_id', subjectId)
+      .maybeSingle();
+    if (existing) {
+      await supabase.from('digilocker_kyc_cache').update(payload).eq('id', existing.id);
+    } else {
+      await supabase.from('digilocker_kyc_cache').insert(payload);
+    }
+  } catch (e) {
+    console.warn('[digilocker-kyc] cache write failed:', (e as Error).message);
+  }
+}
+
 // ── Main handler ──────────────────────────────────────────────────────────────
 serveUser(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -1356,21 +1387,37 @@ serveUser(async (req: Request) => {
       let kycData: KycData;
 
       if (provider.provider_name === 'CashFree DigiLocker') {
-        const statusData = await getCashFreeVerificationStatus(apiKey, apiSecret, publicKey, provider.environment, code);
-        const consentStatus = statusData?.status || '';
+        // DigiLocker verification is charged per document fetch. If this person
+        // already completed a DigiLocker consent before (even a rejected KYC
+        // attempt), reuse those stored documents instead of paying again.
+        const { data: cachedKyc } = await supabase
+          .from('digilocker_kyc_cache')
+          .select('kyc_data')
+          .eq('subject_type', 'user')
+          .eq('subject_id', userId)
+          .maybeSingle();
 
-        if (!['AUTHENTICATED', 'COMPLETED', 'SUCCESS'].includes(consentStatus.toUpperCase())) {
-          if (userRow.mobile_number) await sendSms(supabaseUrl, supabaseKey, userRow.mobile_number, 'kyc_rejected');
-          return new Response(
-            JSON.stringify({
-              success: false, autoApproved: false,
-              error: `DigiLocker consent not yet granted (status: ${consentStatus}). Please complete the DigiLocker authorization and try again.`,
-            }),
-            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+        if (cachedKyc?.kyc_data) {
+          console.log('[digilocker-kyc] reusing cached DigiLocker documents for user:', userId);
+          kycData = cachedKyc.kyc_data as KycData;
+        } else {
+          const statusData = await getCashFreeVerificationStatus(apiKey, apiSecret, publicKey, provider.environment, code);
+          const consentStatus = statusData?.status || '';
+
+          if (!['AUTHENTICATED', 'COMPLETED', 'SUCCESS'].includes(consentStatus.toUpperCase())) {
+            if (userRow.mobile_number) await sendSms(supabaseUrl, supabaseKey, userRow.mobile_number, 'kyc_rejected');
+            return new Response(
+              JSON.stringify({
+                success: false, autoApproved: false,
+                error: `DigiLocker consent not yet granted (status: ${consentStatus}). Please complete the DigiLocker authorization and try again.`,
+              }),
+              { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          kycData = await fetchCashFreeDocuments(supabase, apiKey, apiSecret, publicKey, provider.environment, code, userId);
+          await cacheDigilockerKycData(supabase, 'user', userId, kycData);
         }
-
-        kycData = await fetchCashFreeDocuments(supabase, apiKey, apiSecret, publicKey, provider.environment, code, userId);
       } else {
         // For DigiLocker direct OAuth, the token exchange requires the same
         // redirect_uri that was sent to DigiLocker in get_auth_url. The mobile

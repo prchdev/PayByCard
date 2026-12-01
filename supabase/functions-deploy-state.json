@@ -295,7 +295,7 @@
     },
     "digilocker-kyc": {
       "hasChanged": false,
-      "hash": "b862ed5bbdd36fdc09407cd134ab89862dde0054c1682968251f4d8eda0c594e440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "f6a97c1a0adbfe3af61b18aef87042e5ee761cee7df341e3212e7be276099df5440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "digilocker-redirect": {
       "hasChanged": false,
@@ -443,7 +443,7 @@
     },
     "merchant-digilocker-kyc": {
       "hasChanged": false,
-      "hash": "60a2535e0f0eed6a19543a9112d4e7f733c4b522f0353ac522cb524223ab3a3c440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "b2e2bee447aeda3ddb97edb7806b3fee4773e657dbdf4359c9357b0224ff6548440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "on-demand-settlement": {
       "hasChanged": false,

@@ -5,6 +5,7 @@
 - Admin Dashboard for managing/reporting — includes a Reports page with filtering, sorting, search, and pagination of records (likely transactions).
 - Bulk email campaign system: cron-driven batch processing of campaign recipients with per-recipient status tracking (pending, sending, sent, failed).
 - Push notification system with both "Send Now" (manual) and scheduled senders; uses Expo push service (likely via Google/FCM for Android).
+- Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete actions; a "Delete All" bulk action. Delete removes the campaign, its delivery records, and all associated in-app notifications. Existing notification data was cleared once via Delete All.
 - Backend uses edge functions (serverless) with direct DB queries; campaigns processed in batches via scheduled cron ticks.
 
 ## Brand personality & voice
@@ -16,6 +17,7 @@
 - Stack: Vite + React (JSX), Tailwind CSS, React hooks, Lucide React icons. Avoid extra UI/icon packages unless explicitly requested.
 - Reports page UX: filter controls (status filters, date range, search), sortable columns, pagination with page/pageSize state.
 - Default sort: most-recent-first (by transaction date).
+- Admin Mobile Notifications page: row-level action buttons + a header-level bulk action button. Destructive actions (single delete, delete-all, end-campaign) use confirmation modals warning exactly what will be removed.
 
 ## Decisions, constraints & rationale
 
@@ -29,6 +31,7 @@
 - **Push notifications — multi-device delivery:** both "Send Now" and scheduled senders now send to **all** active device tokens for a user (not just the newest-registered one). Root cause of missing notifications: a stale leftover token was newest by registration date, while the user's live phone was actively refreshing an older token.
 - **In-app notification dedup:** when a user has multiple device tokens, only one in-app notification is created per user (duplicate guard).
 - Device tokens can be refreshed by the app at runtime; "newest by registration timestamp" is not a reliable indicator of the currently active device.
+- **Notification deletion:** implemented as admin-only functions gated by edit permission; cascade removes campaign + delivery records + in-app notifications in one operation. Existing mobile notification data cleared at deploy time.
 
 ## Open questions & assumptions
 

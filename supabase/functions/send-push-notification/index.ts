@@ -157,18 +157,13 @@ Deno.serve(async (req: Request) => {
 
       if (tokErr || !tokens || tokens.length === 0) continue;
 
-      // Deduplicate: keep only the newest active token per user.
-      // Also skip users who already received MAX_CAMPAIGNS_PER_TICK pushes this tick.
-      const seenUserIds = new Set<string>();
-      const eligibleTokens: any[] = [];
-      for (const t of tokens) {
-        if (alreadyPushedUserIds.has(t.user_id)) continue;
-        if (seenUserIds.has(t.user_id)) continue;
+      // Send to every active token — a user's live device may not be the
+      // newest-registered token. Still cap campaigns per user per tick.
+      const eligibleTokens: any[] = tokens.filter((t: any) => {
+        if (alreadyPushedUserIds.has(t.user_id)) return false;
         const tickCount = userPushCountThisTick.get(t.user_id) || 0;
-        if (tickCount >= MAX_CAMPAIGNS_PER_TICK) continue;
-        seenUserIds.add(t.user_id);
-        eligibleTokens.push(t);
-      }
+        return tickCount < MAX_CAMPAIGNS_PER_TICK;
+      });
 
       if (eligibleTokens.length === 0) continue;
 
@@ -263,9 +258,16 @@ Deno.serve(async (req: Request) => {
         await supabase.from("mobile_notification_logs").insert(logRows);
 
         // Create in-app notification rows for tokens that were actually sent.
-        // A unique constraint on (user_id, campaign_id) prevents duplicates —
-        // if the app already inserted one, a duplicate insert will error and we ignore it.
-        const successfulTokens = batch.filter((_: any, idx: number) => logRows[idx].status === "delivered");
+        // Deduplicate by user (a user with several device tokens gets one in-app
+        // notification — the unique constraint on (user_id, campaign_id) would
+        // reject the rest). Duplicates from a previous send are ignored (23505).
+        const seenNotifUserIds = new Set<string>();
+        const successfulTokens = batch.filter((t: any, idx: number) => {
+          if (logRows[idx].status !== "delivered") return false;
+          if (seenNotifUserIds.has(t.user_id)) return false;
+          seenNotifUserIds.add(t.user_id);
+          return true;
+        });
         if (successfulTokens.length > 0) {
           const notifRows = successfulTokens.map((t: any) => ({
             user_id: t.user_id,

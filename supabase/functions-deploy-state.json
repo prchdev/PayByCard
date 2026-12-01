@@ -41,6 +41,10 @@
       "hasChanged": false,
       "hash": "b79d2f7024342537d3c385f1d7deec4ab2f69b2fe1d29e8be4fd25a398a99740440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
+    "admin-delete-notification": {
+      "hasChanged": false,
+      "hash": "8244b577057c41c2753d167368571e4337c7012818273ab76a76bab21d8ab196440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+    },
     "admin-delete-user": {
       "hasChanged": false,
       "hash": "3f8958403c4d27cd6e052b744af45ad105af419de9692548fbdd7fc9d05bbb9a440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
@@ -567,7 +571,7 @@
     },
     "save-user-bank-account": {
       "hasChanged": false,
-      "hash": "dbf57ab7aa9bd00ccb4422f10bb715ebb027517a282de51bbf3e139e4b4f9869440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "ffa1664b2ba01df956f0e6fc98df3106b3f02fe7311285d4c0acdb39f85e8881440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "send-email": {
       "hasChanged": false,
@@ -652,10 +656,6 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
-    },
-    "admin-delete-notification": {
-      "hasChanged": false,
-      "hash": "8244b577057c41c2753d167368571e4337c7012818273ab76a76bab21d8ab196440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     }
   }
 }

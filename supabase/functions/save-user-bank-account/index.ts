@@ -125,7 +125,7 @@ serveUser(async (req: Request) => {
 
     const { data: userExists, error: userCheckError } = await supabase
       .from("users")
-      .select("id")
+      .select("id, first_name, middle_name, last_name, full_name")
       .eq("id", userId)
       .maybeSingle();
 
@@ -135,6 +135,128 @@ serveUser(async (req: Request) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // ── CashFree bank account name verification ──────────────────────────────
+    // When CashFree KYC is enabled, verify the account holder's name via
+    // CashFree's bank verification API. The name returned by the bank must
+    // match the logged-in user's KYC name (any of: First Last, First Middle
+    // Last, Last First, Last First Middle). If CashFree is disabled or gives
+    // no name, the user-entered name is validated against the KYC name instead.
+    let resolvedFullName = String(full_name).trim();
+    let nameToValidate = resolvedFullName;
+
+    const { data: cfProvider } = await supabase
+      .from("kyc_method_settings")
+      .select("provider_name, environment, is_enabled, production_api_key, production_api_secret, test_api_key, test_api_secret, production_public_key, test_public_key")
+      .eq("is_enabled", true)
+      .ilike("provider_name", "%CashFree%")
+      .maybeSingle();
+
+    if (cfProvider) {
+      const isProd = cfProvider.environment === "production";
+      const cfKey = isProd ? cfProvider.production_api_key : cfProvider.test_api_key;
+      const cfSecret = isProd ? cfProvider.production_api_secret : cfProvider.test_api_secret;
+      const cfPubKey = isProd ? (cfProvider.production_public_key || "") : (cfProvider.test_public_key || "");
+
+      if (cfKey && cfSecret) {
+        let apiName = "";
+        try {
+          const cfBase = isProd ? "https://api.cashfree.com" : "https://sandbox.cashfree.com";
+          const epoch = Math.floor(Date.now() / 1000);
+          const sigPayload = `${cfKey}.${epoch}`;
+          const pemBody = (cfPubKey || "").replace(/-----BEGIN (CERTIFICATE|PUBLIC KEY)-----/g, "").replace(/-----END (CERTIFICATE|PUBLIC KEY)-----/g, "").replace(/\s+/g, "");
+          let cfSignature = "";
+          if (pemBody) {
+            try {
+              const binaryDer = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
+              const cryptoKey = await crypto.subtle.importKey("spki", binaryDer.buffer, { name: "RSA-OAEP", hash: "SHA-1" }, false, ["encrypt"]);
+              const encrypted = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, cryptoKey, new TextEncoder().encode(sigPayload));
+              cfSignature = btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+            } catch { /* 2FA optional */ }
+          }
+
+          const bankRes = await fetch(`${cfBase}/verification/bank-account/sync`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-client-id": cfKey,
+              "x-client-secret": cfSecret,
+              ...(cfSignature ? { "x-cf-signature": cfSignature } : {}),
+            },
+            body: JSON.stringify({
+              bank_account: acctNum,
+              ifsc: ifscUpper,
+              name: full_name,
+            }),
+          });
+
+          if (bankRes.ok) {
+            const bankData = await bankRes.json();
+            apiName = bankData?.data?.name_at_bank
+              || bankData?.data?.nameAtBank
+              || bankData?.name_at_bank
+              || bankData?.nameAtBank
+              || bankData?.name
+              || "";
+            if (apiName && apiName.trim().length >= 2) {
+              nameToValidate = apiName.trim();
+            }
+          } else {
+            const errBody = await bankRes.text().catch(() => "");
+            console.warn("[save-user-bank-account] CashFree bank verification returned HTTP", bankRes.status, errBody.slice(0, 300));
+          }
+        } catch (e) {
+          console.warn("[save-user-bank-account] CashFree bank verification failed:", (e as Error).message);
+        }
+
+        // ── KYC name match check ─────────────────────────────────────────────
+        const honorifics = /^(mr|mrs|miss|ms|shri|smt|shrimati|dr|prof|sri|ku|md|mohd)\s*\.?\s+/i;
+        const tokenize = (s: string): string[] =>
+          (s || "")
+            .toLowerCase()
+            .replace(/[.']/g, " ")
+            .replace(honorifics, "")
+            .split(/\s+/)
+            .map((t) => t.trim())
+            .filter(Boolean);
+
+        const userFirst = tokenize(userExists.first_name);
+        const userMiddle = tokenize(userExists.middle_name || "");
+        const userLast = tokenize(userExists.last_name || "");
+        const nameTokens = tokenize(nameToValidate);
+
+        const seqEquals = (a: string[], b: string[]) =>
+          a.length > 0 && b.length > 0 && a.length === b.length && a.every((t, i) => t === b[i]);
+
+        const candidateOrders: string[][] = [];
+        if (userFirst.length && userLast.length) {
+          candidateOrders.push([...userFirst, ...userLast]); // First Last
+          if (userMiddle.length) candidateOrders.push([...userFirst, ...userMiddle, ...userLast]); // First Middle Last
+          candidateOrders.push([...userLast, ...userFirst]); // Last First
+          if (userMiddle.length) candidateOrders.push([...userLast, ...userFirst, ...userMiddle]); // Last First Middle
+        }
+        const userFullNameTokens = tokenize(userExists.full_name || "");
+        if (userFullNameTokens.length) candidateOrders.push(userFullNameTokens);
+
+        const nameMatches = candidateOrders.some((order) => seqEquals(nameTokens, order));
+
+        if (!nameMatches) {
+          return new Response(
+            JSON.stringify({
+              error:
+                "Account holder name does not match your KYC name. Bank accounts can only be added if the account is held in your own name as per KYC records.",
+              name_mismatch: true,
+            }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        if (apiName && apiName.trim().length >= 2) {
+          resolvedFullName = nameToValidate;
+        }
+      }
+    }
+
 
     // Check for duplicate — column is ifsc_code in the DB
     const { data: existing } = await supabase
@@ -169,7 +291,7 @@ serveUser(async (req: Request) => {
           bank_name,
           branch_name,
           account_type,
-          full_name,
+          full_name: resolvedFullName,
           email,
           mobile_number: mobile,
           pan_number: pan_number || null,

@@ -173,7 +173,8 @@ serveUser(async (req: Request) => {
     // When CashFree DigiLocker KYC is enabled, verify the beneficiary's banking
     // name via CashFree's bank verification API using account number + IFSC.
     // The API-returned name (with honorifics stripped) overrides the user-entered
-    // name. If the API call fails or CashFree is disabled, use the user-entered name.
+    // name. If the account holder name cannot be fetched, the beneficiary is NOT
+    // saved and the user is asked to verify the account details.
     let resolvedFullName = full_name;
 
     const { data: cfProvider } = await supabase
@@ -189,8 +190,16 @@ serveUser(async (req: Request) => {
       const cfSecret = isProd ? cfProvider.production_api_secret : cfProvider.test_api_secret;
       const cfPubKey = isProd ? (cfProvider.production_public_key || '') : (cfProvider.test_public_key || '');
 
-      if (cfKey && cfSecret) {
-        try {
+      // Fail closed: when CashFree is enabled but the account holder name cannot
+      // be fetched, the beneficiary must not be saved with an unverified name.
+      if (!cfKey || !cfSecret) {
+        return new Response(
+          JSON.stringify({ error: 'Unable to fetch Beneficiary Account Holder Name. Please verify account details.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      try {
           const cfBase = isProd ? 'https://api.cashfree.com' : 'https://sandbox.cashfree.com';
           const epoch = Math.floor(Date.now() / 1000);
           const sigPayload = `${cfKey}.${epoch}`;
@@ -228,20 +237,42 @@ serveUser(async (req: Request) => {
               || bankData?.nameAtBank
               || bankData?.name
               || '';
-            if (apiName && apiName.trim().length >= 2) {
-              const honorifics = /^(mr|mrs|miss|ms|shri|smt|dr|sri|ku)\s*\.?\s+/i;
-              resolvedFullName = apiName.trim().replace(honorifics, '').trim();
-              if (resolvedFullName.length < 2) {
-                resolvedFullName = apiName.trim();
-              }
+            const verificationStatus = String(bankData?.status || bankData?.data?.status || '').toUpperCase();
+            const isVerified = bankRes.ok && ['VALID', 'SUCCESS', 'COMPLETED', 'VERIFIED'].includes(verificationStatus);
+            if (verificationStatus && !isVerified) {
+              console.warn('[save-beneficiary] CashFree bank verification status:', verificationStatus || 'UNKNOWN');
+              return new Response(
+                JSON.stringify({ error: 'Unable to fetch Beneficiary Account Holder Name. Please verify account details.' }),
+                { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+            const trimmedName = typeof apiName === 'string' ? apiName.trim() : '';
+            if (trimmedName.length < 2) {
+              console.warn('[save-beneficiary] CashFree returned no usable name for account verification');
+              return new Response(
+                JSON.stringify({ error: 'Unable to fetch Beneficiary Account Holder Name. Please verify account details.' }),
+                { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+            const honorifics = /^(mr|mrs|miss|ms|shri|smt|dr|sri|ku)\s*\.?\s+/i;
+            resolvedFullName = trimmedName.replace(honorifics, '').trim();
+            if (resolvedFullName.length < 2) {
+              resolvedFullName = trimmedName;
             }
           } else {
             const errBody = await bankRes.text().catch(() => '');
             console.warn('[save-beneficiary] CashFree bank verification returned HTTP', bankRes.status, errBody.slice(0, 300));
+            return new Response(
+              JSON.stringify({ error: 'Unable to fetch Beneficiary Account Holder Name. Please verify account details.' }),
+              { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
           }
-        } catch (e) {
+      } catch (e) {
           console.warn('[save-beneficiary] CashFree bank verification failed:', (e as Error).message);
-        }
+          return new Response(
+            JSON.stringify({ error: 'Unable to fetch Beneficiary Account Holder Name. Please verify account details.' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
       }
     }
 

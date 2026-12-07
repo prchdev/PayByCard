@@ -1449,7 +1449,7 @@ export default function AdminReports() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
-              placeholder="Reference, name, invoice no..."
+              placeholder="Payment ID, order ID, reference, name..."
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSearch()}

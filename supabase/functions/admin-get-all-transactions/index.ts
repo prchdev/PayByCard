@@ -97,7 +97,8 @@ serveAdmin(async (req: Request) => {
       query = query.lte("created_at", dateToEnd);
     }
 
-    // DB-level text search on payment_reference, beneficiary name, and invoice number
+    // DB-level text search on payment id, payment reference, order id,
+    // gateway transaction id, beneficiary name, and invoice number
     if (search && search.trim().length > 0) {
       const term = search.trim().replace(/[%_]/g, "\\$&");
       // Support searching by formatted invoice "PAY-YYYY-NNNN" or bare number
@@ -105,8 +106,12 @@ serveAdmin(async (req: Request) => {
       const invoiceFilter = invoiceNumMatch
         ? `,invoice_number.eq.${parseInt(term.split("-").pop() ?? term, 10)}`
         : "";
+      // Support searching by the payment's UUID id
+      const uuidFilter = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term)
+        ? `,id.eq.${term}`
+        : "";
       query = query.or(
-        `payment_reference.ilike.%${term}%,beneficiary_details->>full_name.ilike.%${term}%${invoiceFilter}`
+        `payment_reference.ilike.%${term}%,gateway_transaction_id.ilike.%${term}%,gateway_response->order->>id.ilike.%${term}%,beneficiary_details->>full_name.ilike.%${term}%${invoiceFilter}${uuidFilter}`
       );
     }
 

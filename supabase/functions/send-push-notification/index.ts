@@ -165,13 +165,22 @@ Deno.serve(async (req: Request) => {
         .from("mobile_push_tokens")
         .select("user_id, push_token, platform, created_at")
         .eq("is_active", true)
+        .order("user_id", { ascending: true })
         .order("created_at", { ascending: false });
 
       if (tokErr || !tokens || tokens.length === 0) continue;
 
-      // Send to every active token — a user's live device may not be the
-      // newest-registered token. Still cap campaigns per user per tick.
-      const eligibleTokens: any[] = tokens.filter((t: any) => {
+      // Send to the newest active token per user only. Users with several
+      // registered tokens (e.g. app reinstalled) were receiving one copy of
+      // the same notification per token, so deduplicate here. Tokens are
+      // ordered newest-first above, so the first token seen per user wins.
+      const newestTokenPerUser = new Map<string, any>();
+      for (const t of tokens) {
+        if (!newestTokenPerUser.has(t.user_id)) newestTokenPerUser.set(t.user_id, t);
+      }
+      const uniqueTokens = [...newestTokenPerUser.values()];
+
+      const eligibleTokens: any[] = uniqueTokens.filter((t: any) => {
         if (alreadyPushedUserIds.has(t.user_id)) return false;
         const tickCount = userPushCountThisTick.get(t.user_id) || 0;
         return tickCount < MAX_CAMPAIGNS_PER_TICK;

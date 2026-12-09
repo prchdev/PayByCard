@@ -148,6 +148,7 @@ serveAdmin(async (req: Request) => {
       .from("mobile_push_tokens")
       .select("user_id, push_token, platform, created_at")
       .eq("is_active", true)
+      .order("user_id", { ascending: true })
       .order("created_at", { ascending: false });
 
     if (tokErr || !tokens || tokens.length === 0) {
@@ -157,9 +158,16 @@ serveAdmin(async (req: Request) => {
       );
     }
 
-    // Send to every active token — a user's live device may not be the newest-registered
-    // token (e.g. app reinstalled on the same phone keeps an older token alive).
-    const eligibleTokens: any[] = tokens.filter(
+    // Send to the newest active token per user only — a user with several
+    // registered tokens (e.g. app reinstalled) otherwise receives one copy of
+    // the same notification per token.
+    const newestTokenPerUser = new Map<string, any>();
+    for (const t of tokens) {
+      if (!newestTokenPerUser.has(t.user_id)) newestTokenPerUser.set(t.user_id, t);
+    }
+    const uniqueTokens = [...newestTokenPerUser.values()];
+
+    const eligibleTokens: any[] = uniqueTokens.filter(
       (t: any) => !alreadyPushedUserIds.has(t.user_id)
     );
 

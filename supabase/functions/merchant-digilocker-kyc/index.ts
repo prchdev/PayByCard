@@ -1022,22 +1022,23 @@ Deno.serve(async (req: Request) => {
       const normalize = (s: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
       const beneficiaryName = normalize(beneficiaryDetails?.full_name || record.full_name || '');
       const kycName = normalize(kycData.full_name || '');
-      const namePartsMatch = beneficiaryName && kycName && (
-        beneficiaryName === kycName ||
-        // Allow partial match: last name + first name tokens overlap (handles
-        // middle-name differences like "Shraddha Pravin Chalke" vs "SHRADDHA CHALKE")
-        (() => {
-          const beneParts = beneficiaryName.split(' ').filter(Boolean);
-          const kycParts = kycName.split(' ').filter(Boolean);
-          if (beneParts.length < 2 || kycParts.length < 2) return false;
-          const beneLast = beneParts[beneParts.length - 1];
-          const kycLast = kycParts[kycParts.length - 1];
-          if (beneLast !== kycLast) return false; // last name must match
-          const beneFirst = beneParts[0];
-          const kycFirst = kycParts[0];
-          return beneFirst === kycFirst; // first name must match too
-        })()
-      );
+      // Accept "FirstName LastName", "LastName FirstName" (swapped order, as
+      // DigiLocker sources sometimes store south-Indian names surname-first),
+      // and middle-name differences like "Shraddha Pravin Chalke" vs
+      // "SHRADDHA CHALKE".
+      const nameTokensMatch = (a: string, b: string): boolean => {
+        if (!a || !b) return false;
+        if (a === b) return true;
+        const aParts = a.split(' ').filter(Boolean);
+        const bParts = b.split(' ').filter(Boolean);
+        if (aParts.length < 2 || bParts.length < 2) return false;
+        const aFirst = aParts[0];
+        const aLast = aParts[aParts.length - 1];
+        const sameOrder = bParts[0] === aFirst && bParts[bParts.length - 1] === aLast;
+        const swapped = bParts[bParts.length - 1] === aFirst && bParts[0] === aLast;
+        return sameOrder || swapped;
+      };
+      const namePartsMatch = nameTokensMatch(beneficiaryName, kycName);
 
       if (!namePartsMatch) {
         if (record.mobile) await sendSms(supabaseUrl, supabaseKey, record.mobile, 'kyc_rejected');
@@ -1097,7 +1098,7 @@ Deno.serve(async (req: Request) => {
       const senderMobile = senderUser ? (senderUser.mobile_number || '').replace(/\D/g, '').slice(-10) : '';
       const senderPanNorm = senderPan ? senderPan.trim().toUpperCase() : '';
 
-      const nameMatch = merchantFullName && senderFullName && merchantFullName === senderFullName;
+      const nameMatch = nameTokensMatch(merchantFullName, senderFullName);
       const emailMatch = senderEmail && merchantEmail && senderEmail === merchantEmail;
       const mobileMatch = senderMobile && merchantMobile && senderMobile === merchantMobile;
       const panMatch = senderPanNorm && merchantPan && senderPanNorm === merchantPan;

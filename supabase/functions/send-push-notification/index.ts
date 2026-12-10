@@ -246,9 +246,15 @@ Deno.serve(async (req: Request) => {
 
       if (tokErr || !tokens || tokens.length === 0) continue;
 
-      // Send to every active device the user has registered. Users on a single
-      // device get exactly one push; users on several devices get one per device.
-      const uniqueTokens = tokens;
+      // Exactly ONE notification per user per campaign: prefer the newest active
+      // device. Dead devices are deactivated automatically by receipt checks, so
+      // the newest surviving registration is the user's live phone. Tokens are
+      // ordered newest-first above, so the first per user wins.
+      const newestTokenPerUser = new Map<string, any>();
+      for (const t of tokens) {
+        if (!newestTokenPerUser.has(t.user_id)) newestTokenPerUser.set(t.user_id, t);
+      }
+      const uniqueTokens = [...newestTokenPerUser.values()];
 
       const eligibleTokens: any[] = uniqueTokens.filter((t: any) => {
         if (alreadyPushedUserIds.has(t.user_id)) return false;

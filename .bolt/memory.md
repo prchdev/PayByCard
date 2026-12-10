@@ -2,12 +2,11 @@
 
 ## Product intent & audience
 
-- Admin Dashboard for managing/reporting — includes a Reports page with filtering, sorting, search, and pagination of records (likely transactions).
-- Bulk email campaign system: cron-driven batch processing of campaign recipients with per-recipient status tracking (pending, sending, sent, failed).
-- Push notification system with "Send Now" and scheduled senders; uses Expo push service.
-- Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; delete cascades to campaign, delivery records, and in-app notifications.
-- Payment lifecycle includes merchant KYC verification (DigiLocker-based) with auto-approval logic comparing KYC name vs beneficiary name; PAN match is also part of approval.
-- CashFree gateway integration: bank verification via beneficiary account holder name lookup. Native mobile app exists as a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes are shared so both web and mobile pick them up without app releases.
+- Admin Dashboard for managing/reporting — Reports page with filtering, sorting, search, and pagination of records (likely transactions).
+- Bulk email campaign system: cron-driven batch processing with per-recipient status tracking (pending, sending, sent, failed).
+- Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; delete cascades to campaign, delivery records, and in-app notifications.
+- Payment lifecycle includes merchant KYC verification (DigiLocker-based) with auto-approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
+- CashFree gateway integration: bank verification via beneficiary account holder name lookup. Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes shared so web and mobile pick them up without app releases.
 - Backend uses edge functions (serverless) with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
 
 ## Brand personality & voice
@@ -20,33 +19,33 @@
 - Reports page UX: filter controls (status, date range, search), sortable columns, pagination with page/pageSize state; default sort most-recent-first by transaction date.
 - Search box labels/hints should communicate the full set of searchable fields.
 - Destructive actions (delete, delete-all, end-campaign) use confirmation modals warning exactly what will be removed.
-- Server-driven validation errors are surfaced as user-facing messages from shared backend logic, so web and native mobile display identical copy without UI changes.
+- Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
+- Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
 
 ## Decisions, constraints & rationale
 
-- Backend already optimized: DB-level pagination, batch queries, DB index on transaction date column.
-- Reports latency fixed: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` identity via `useCallback` (`buildFetchBody` depends on filter state); filter handlers call `setPage(1)`.
+- Backend optimized: DB-level pagination, batch queries, DB index on transaction date column.
+- Reports latency fixed: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` via `useCallback` (`buildFetchBody` depends on filter state); filter handlers call `setPage(1)`.
 - Reports search scope: payment id (full UUID), order id (`order_...` via `gateway_response->order->>id`), gateway transaction id, payment reference, beneficiary name, invoice number.
 - Bulk email rate limits: substring detection ("rate limit", "429", "too many requests", "throttle"); pause 60s, retry; still-limited recipients reset to "pending"; extended lock window.
-- **Push delivery strategy (current, supersedes "newest token only"):** sends go to **all active device registrations per user**, one notification per device — restores delivery for users whose newest registration was deactivated by the earlier duplicate fix (e.g. pravin.chalke2410@gmail.com's live phone was deactivated, leaving a dead token). No duplicate flood because per-device, per-day dedup applies.
-- **Push delivery-receipt cleanup (new):** every send stores Expo delivery ticket ids (new log column per device); each cron run checks Expo receipts and auto-deactivates dead devices (app uninstalled etc.). This prevents dead registrations from lingering and enables "accepted by service" to be distinguished from real delivery over time.
-- **"Send Now" dedup fix:** the Send Now button previously ignored already-sent users for daily campaigns, causing a campaign to be delivered ~3× to all 384 users within 4 minutes. Send Now now skips users already notified today; a "Reset and resend" action forces full re-send when desired.
-- Push multi-device delivery (historical): originally all active tokens → newest-token-only (duplicate fix) → back to all-active-tokens with receipt-based cleanup.
-- Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup per user remains 1 row per campaign.
-- Automated refunds disabled (per user request): cron refunding KYC-pending payments past refund window removed; recorded in migration. Re-enable only on explicit user request.
-- CashFree beneficiary validation (server-side only): when CashFree is enabled, beneficiary saved only if account holder name is fetched and verified; on failure/blank name/failed status → not added, user sees "Unable to fetch Beneficiary Account Holder Name. Please verify account details." If CashFree disabled, fallback saves user-typed name.
-- **KYC name comparison (fixed after PAY-20261209-257972 failure):** auto-approval accepts "FirstName LastName" AND "LastName FirstName" orderings, plus middle-name tolerance; case/formatting differences tolerated. Self-transfer guard uses same swap-tolerant comparison.
-- Stuck onboarding remediation pattern: approve using already-fetched DigiLocker data (avoids extra CashFree fee), mark record verified, log approval in payment history.
+- **Push delivery strategy (current, supersedes all-active-tokens): sends target exactly one device per user (newest working token)** — implemented in both scheduled sender and Send Now after a 200+ notification flood report. Guarantee: one push per user per campaign send, ever.
+- **Push delivery-receipt cleanup:** each send stores Expo delivery ticket ids per device; cron checks receipts and auto-deactivates dead devices (caught 90 dead devices in one run). Ensures "newest device" choice is always working.
+- **Send Now dedup:** skips users already notified today (daily campaigns) or ever (one-time campaigns); "Reset and resend" forces full re-send.
+- Push strategy history: all active tokens → newest-token-only (duplicate fix) → all-active-tokens + receipt cleanup → **one token per user (current)**.
+- 200+ notification report diagnosed as tray accumulation: 11 active campaigns (several repeating daily) plus last week's duplicate sends; per-send delivery was already 1/user. Communicated to user that 5–9 notifications/day is campaign design, not a bug.
+- Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup: 1 row per user per campaign.
+- Automated refunds disabled (per user request); re-enable only on explicit request.
+- CashFree beneficiary validation (server-side only): on failure/blank name/failed status → not added, user sees "Unable to fetch Beneficiary Account Holder Name. Please verify account details." If CashFree disabled, fallback saves user-typed name.
+- KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts "FirstName LastName" and "LastName FirstName" orderings, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
+- Stuck onboarding remediation: approve using already-fetched DigiLocker data (avoids extra CashFree fee), mark record verified, log approval.
 
 ## Open questions & assumptions
 
-- Assumed `buildFetchBody`/`fetchRecords` memoized with `useCallback`.
-- No confirmed loading-state UX or caching strategy.
+- No confirmed loading-state UX or caching strategy for Reports.
 - Email rate-limit detection via substring matching; fixed 60s pause, no backoff/jitter.
-- Receipt-based cleanup takes ~one send cycle to prune dead devices; effect on stale-token accuracy not yet verified by user.
-- Push "accepted by service" ≠ user-visible delivery until receipts confirm.
-- Re-enabling auto-refunds requires re-deriving original schedule from migration history or user reconfirmation.
+- Receipt-based cleanup: effect on stale-token accuracy not yet verified by user.
 - Order id location in `gateway_response` may vary by gateway variant.
 - CashFree-disabled fallback (save user-typed name) not yet questioned by user.
-- Swap-tolerant KYC comparison approved for this case; broader edge cases (initials, transliteration, honorifics) not yet specified by user.
-- Whether pravin's issue is fully resolved pending his confirmation after next campaign window / Reset-and-resend.
+- Swap-tolerant KYC comparison approved for this case; edge cases (initials, transliteration, honorifics) unspecified.
+- Whether pravin's duplicate-device issue is fully resolved pending confirmation.
+- Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns (suggested, awaiting response).

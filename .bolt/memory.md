@@ -28,12 +28,14 @@
 - Reports latency fixed: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` identity via `useCallback` (`buildFetchBody` depends on filter state); filter handlers call `setPage(1)`.
 - Reports search scope: payment id (full UUID), order id (`order_...` via `gateway_response->order->>id`), gateway transaction id, payment reference, beneficiary name, invoice number.
 - Bulk email rate limits: substring detection ("rate limit", "429", "too many requests", "throttle"); pause 60s, retry; still-limited recipients reset to "pending"; extended lock window.
-- **Push duplicate-delivery fix (user gsrkmail@gmail.com reported ~50 copies per notification):** root cause was multiple active device registrations per user (app reinstalls/re-registrations) causing one push per token per campaign. Fix: both send paths (scheduled sender and "Send Now") now use only each user's **newest active** device registration, and the older duplicate registration was deactivated. Server-side only; effective immediately, no app update. Supersedes prior "send to all active tokens" decision.
-- Push multi-device delivery (historical): previously sent to all active device tokens per user; in-app notification dedup per user remains correct (1 in-app row per campaign).
-- Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications.
+- **Push delivery strategy (current, supersedes "newest token only"):** sends go to **all active device registrations per user**, one notification per device — restores delivery for users whose newest registration was deactivated by the earlier duplicate fix (e.g. pravin.chalke2410@gmail.com's live phone was deactivated, leaving a dead token). No duplicate flood because per-device, per-day dedup applies.
+- **Push delivery-receipt cleanup (new):** every send stores Expo delivery ticket ids (new log column per device); each cron run checks Expo receipts and auto-deactivates dead devices (app uninstalled etc.). This prevents dead registrations from lingering and enables "accepted by service" to be distinguished from real delivery over time.
+- **"Send Now" dedup fix:** the Send Now button previously ignored already-sent users for daily campaigns, causing a campaign to be delivered ~3× to all 384 users within 4 minutes. Send Now now skips users already notified today; a "Reset and resend" action forces full re-send when desired.
+- Push multi-device delivery (historical): originally all active tokens → newest-token-only (duplicate fix) → back to all-active-tokens with receipt-based cleanup.
+- Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup per user remains 1 row per campaign.
 - Automated refunds disabled (per user request): cron refunding KYC-pending payments past refund window removed; recorded in migration. Re-enable only on explicit user request.
 - CashFree beneficiary validation (server-side only): when CashFree is enabled, beneficiary saved only if account holder name is fetched and verified; on failure/blank name/failed status → not added, user sees "Unable to fetch Beneficiary Account Holder Name. Please verify account details." If CashFree disabled, fallback saves user-typed name.
-- **KYC name comparison (fixed after PAY-20261209-257972 failure):** auto-approval accepts "FirstName LastName" AND "LastName FirstName" orderings, plus existing middle-name tolerance; case/formatting differences tolerated. Self-transfer guard uses the same swap-tolerant comparison. Deployed server-side.
+- **KYC name comparison (fixed after PAY-20261209-257972 failure):** auto-approval accepts "FirstName LastName" AND "LastName FirstName" orderings, plus middle-name tolerance; case/formatting differences tolerated. Self-transfer guard uses same swap-tolerant comparison.
 - Stuck onboarding remediation pattern: approve using already-fetched DigiLocker data (avoids extra CashFree fee), mark record verified, log approval in payment history.
 
 ## Open questions & assumptions
@@ -41,9 +43,10 @@
 - Assumed `buildFetchBody`/`fetchRecords` memoized with `useCallback`.
 - No confirmed loading-state UX or caching strategy.
 - Email rate-limit detection via substring matching; fixed 60s pause, no backoff/jitter.
-- No stale device-token pruning beyond deactivating older duplicates; newest-token strategy may miss a case where an old token is genuinely still the valid one.
-- Push "accepted by service" ≠ user-visible delivery.
+- Receipt-based cleanup takes ~one send cycle to prune dead devices; effect on stale-token accuracy not yet verified by user.
+- Push "accepted by service" ≠ user-visible delivery until receipts confirm.
 - Re-enabling auto-refunds requires re-deriving original schedule from migration history or user reconfirmation.
 - Order id location in `gateway_response` may vary by gateway variant.
 - CashFree-disabled fallback (save user-typed name) not yet questioned by user.
 - Swap-tolerant KYC comparison approved for this case; broader edge cases (initials, transliteration, honorifics) not yet specified by user.
+- Whether pravin's issue is fully resolved pending his confirmation after next campaign window / Reset-and-resend.

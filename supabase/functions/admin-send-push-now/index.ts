@@ -62,6 +62,81 @@ async function sendExpoBatch(
 }
 
 
+const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+const RECEIPT_CHUNK = 1000;
+
+interface ExpoReceipt {
+  status?: "ok" | "error";
+  message?: string;
+  details?: { error?: string };
+}
+
+// Look up receipts for recently issued tickets and deactivate devices Expo says
+// are not registered. Tickets report "ok" at send time even for dead devices, so
+// this is the only reliable signal that a token is permanently invalid.
+async function checkReceipts(supabase: any): Promise<number> {
+  try {
+    const { data: rows, error } = await supabase
+      .from("mobile_notification_logs")
+      .select("id, ticket_id, push_token")
+      .eq("receipt_checked", false)
+      .not("ticket_id", "is", null)
+      .gte("pushed_at", new Date(Date.now() - 20 * 60 * 60 * 1000).toISOString())
+      .order("pushed_at", { ascending: true })
+      .limit(5000);
+    if (error || !rows || rows.length === 0) return 0;
+
+    const rowByTicket = new Map<string, any>();
+    for (const r of rows) if (r.ticket_id) rowByTicket.set(r.ticket_id, r);
+
+    let deactivated = 0;
+    const checkedIds: string[] = [];
+    for (let i = 0; i < rows.length; i += RECEIPT_CHUNK) {
+      const chunk = rows.slice(i, i + RECEIPT_CHUNK);
+      const ticketIds = chunk.map((r: any) => r.ticket_id);
+      const resp = await fetch(EXPO_RECEIPTS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ ids: ticketIds }),
+      });
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      const receipts: Record<string, ExpoReceipt> = json.data || {};
+      for (const [ticketId, receipt] of Object.entries(receipts)) {
+        const row = rowByTicket.get(ticketId);
+        if (!row) continue;
+        checkedIds.push(row.id);
+        if (receipt?.status === "error" && receipt.details?.error === "DeviceNotRegistered") {
+          deactivated++;
+          await supabase
+            .from("mobile_push_tokens")
+            .update({ is_active: false, updated_at: new Date().toISOString() })
+            .eq("push_token", row.push_token);
+          await supabase
+            .from("mobile_notification_logs")
+            .update({ status: "failed", error_message: "DeviceNotRegistered (receipt)" })
+            .eq("id", row.id);
+        }
+      }
+    }
+
+    if (checkedIds.length > 0) {
+      for (let i = 0; i < checkedIds.length; i += 500) {
+        await supabase
+          .from("mobile_notification_logs")
+          .update({ receipt_checked: true })
+          .in("id", checkedIds.slice(i, i + 500));
+      }
+    }
+    if (deactivated > 0) console.log(`Receipts: deactivated ${deactivated} dead device(s)`);
+    return deactivated;
+  } catch (err) {
+    console.error("checkReceipts failed:", err);
+    return 0;
+  }
+}
+
+
 serveAdmin(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -129,18 +204,23 @@ serveAdmin(async (req: Request) => {
     }
 
     let alreadyPushedUserIds: Set<string> = new Set();
-    if (campaign.frequency === "once" && !resetLogs) {
-      const { data: allLogs } = await supabase
+    if (!resetLogs) {
+      // Skip users already pushed for this campaign: everyone for "once"
+      // campaigns, and anyone pushed since midnight IST for "daily" campaigns.
+      // "Reset and resend" deliberately bypasses this check.
+      let logsQuery = supabase
         .from("mobile_notification_logs")
         .select("user_id, status")
         .eq("campaign_id", campaignId)
         .is("action", null)
         .in("status", ["delivered", "failed"]);
-
-      if (allLogs) {
-        alreadyPushedUserIds = new Set(
-          allLogs.map((l: any) => l.user_id).filter(Boolean)
-        );
+      if (campaign.frequency === "daily") {
+        const nowIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+        logsQuery = logsQuery.gte("pushed_at", `${nowIST.toISOString().slice(0, 10)}T00:00:00+05:30`);
+      }
+      const { data: logs } = await logsQuery;
+      if (logs) {
+        alreadyPushedUserIds = new Set(logs.map((l: any) => l.user_id).filter(Boolean));
       }
     }
 
@@ -158,14 +238,9 @@ serveAdmin(async (req: Request) => {
       );
     }
 
-    // Send to the newest active token per user only — a user with several
-    // registered tokens (e.g. app reinstalled) otherwise receives one copy of
-    // the same notification per token.
-    const newestTokenPerUser = new Map<string, any>();
-    for (const t of tokens) {
-      if (!newestTokenPerUser.has(t.user_id)) newestTokenPerUser.set(t.user_id, t);
-    }
-    const uniqueTokens = [...newestTokenPerUser.values()];
+    // Send to every active device the user has registered. Users on a single
+    // device get exactly one push; users on several devices get one per device.
+    const uniqueTokens = tokens;
 
     const eligibleTokens: any[] = uniqueTokens.filter(
       (t: any) => !alreadyPushedUserIds.has(t.user_id)
@@ -255,6 +330,8 @@ serveAdmin(async (req: Request) => {
           user_id: t.user_id,
           pushed_at: nowIso,
           status: "delivered",
+          push_token: t.push_token,
+          ticket_id: ticket.id || null,
           error_message: null,
         };
       });
@@ -308,6 +385,10 @@ serveAdmin(async (req: Request) => {
       console.log(`Deactivated ${uniqueTokens.length} stale push tokens`);
     }
 
+    // Check Expo delivery receipts for recently sent pushes and deactivate
+    // devices Expo reports as no longer registered (see checkReceipts notes).
+    const deactivatedViaReceipts = await checkReceipts(supabase);
+
     return new Response(
       JSON.stringify({
         message: "Push notifications processed",
@@ -315,6 +396,7 @@ serveAdmin(async (req: Request) => {
         failed: totalFailed,
         totalEligible: eligibleTokens.length,
         stale_tokens_deactivated: tokensToDeactivate.length,
+        dead_devices_deactivated_via_receipts: deactivatedViaReceipts,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

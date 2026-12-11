@@ -22,7 +22,7 @@
 - Destructive actions (delete, delete-all, end-campaign) use confirmation modals warning exactly what will be removed.
 - Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
 - Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
-- Public-facing support model: phone numbers hidden site-wide (footer, FAQ, Contact Us, Terms, onboarding footer). Contact Us uses a "Raise a Support Ticket" card/button for registered members; email shown only for non-registered members. FAQ answers direct registered users to dashboard support tickets.
+- Public-facing support model: phone numbers hidden site-wide (footer, FAQ, Contact Us, Terms, onboarding footer). Contact Us has two cards — "Raise a Support Ticket" (registered members) with **Response time: within 3 working days**, and Email Us (non-registered members) with **Response time: within 7 working days**. The Working Hours note below states both response times (replaced the old "24 business hours" line). FAQ answers direct registered users to dashboard support tickets.
 
 ## Decisions, constraints & rationale
 
@@ -41,6 +41,7 @@
 - KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts "FirstName LastName" / "LastName FirstName" orderings, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
 - Stuck onboarding remediation: approve using already-fetched DigiLocker data (avoids extra CashFree fee), mark record verified, log approval.
 - Phone number removal was user-requested; a phone number remains only in an internal admin export, not shown publicly.
+- Support response times (user-specified): email = 7 working days, support ticket = 3 working days. Text-only Contact Us change; no DB work.
 
 ## Open questions & assumptions
 
@@ -53,3 +54,4 @@
 - Whether pravin's duplicate-device issue is fully resolved pending confirmation.
 - Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns (suggested, awaiting response).
 - Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.
+- Whether other pages (FAQ, Terms) need matching response-time copy is unconfirmed.

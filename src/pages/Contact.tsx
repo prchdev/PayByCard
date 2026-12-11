@@ -1,4 +1,4 @@
-import { Mail, Ticket, MapPin, Clock, MessageSquare } from 'lucide-react';
+import { Mail, Ticket, Clock, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function Contact() {
@@ -69,7 +69,7 @@ export default function Contact() {
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-8">
+          <div className="max-w-2xl mx-auto">
             <div className="bg-gradient-to-br from-[#8c76f0] to-purple-600 rounded-3xl p-8 md:p-10 text-white shadow-2xl">
               <div className="flex items-start space-x-4 mb-6">
                 <div className="flex-shrink-0">
@@ -96,26 +96,6 @@ export default function Contact() {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl p-8 md:p-10 border-2 border-gray-300 shadow-xl hover:shadow-2xl transition-all hover:border-[#8c76f0]">
-              <div className="flex items-start space-x-4 mb-6">
-                <div className="flex-shrink-0">
-                  <div className="w-14 h-14 bg-gradient-to-r from-[#8c76f0] to-purple-600 rounded-2xl flex items-center justify-center shadow-lg">
-                    <MapPin className="w-7 h-7 text-white" />
-                  </div>
-                </div>
-                <div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-2">Visit Us</h3>
-                  <p className="text-gray-600 mb-3">Our office location</p>
-                  <address className="not-italic text-gray-700 leading-relaxed">
-                    <p className="font-semibold text-gray-900 mb-1">PayByCard Technologies Pvt. Ltd.</p>
-                    <p>3701, IRIS, Runwal Bliss</p>
-                    <p>Crompton Greaves Compound, Kanjur Marg East</p>
-                    <p>Mumbai, Maharashtra 400 042</p>
-                    <p className="mt-2">India</p>
-                  </address>
-                </div>
-              </div>
-            </div>
           </div>
 
         </div>

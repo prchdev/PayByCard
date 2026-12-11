@@ -381,3 +381,5 @@ verify_jwt = false
 
 [functions.admin-business-settings]
 verify_jwt = false
+
+

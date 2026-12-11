@@ -656,6 +656,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "temp-fix-payment": {
+      "hasChanged": false,
+      "hash": "45b1d6a8856049535a220b591e76d5c703671dc776d008f1478c902a9401364b"
     }
   }
 }

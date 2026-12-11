@@ -10,6 +10,7 @@
 - Razorpay gateway also in use; some merchants on manual payout mode (payouts processed via Manual Payout page).
 - Backend uses edge functions (serverless) with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
 - Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
+- Scale context: ~1,400+ users, ~1,100 KYC ID documents — bulk operations must be avoided in single requests.
 
 ## Brand personality & voice
 
@@ -24,6 +25,7 @@
 - Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
 - Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
 - Public-facing support model: phone numbers hidden site-wide (footer, FAQ, Contact Us, Terms, onboarding footer). Contact Us has two cards — "Raise a Support Ticket" (registered members) with **Response time: within 3 working days**, and Email Us (non-registered members) with **Response time: within 7 working days**. Working Hours note states both response times. FAQ answers direct registered users to dashboard support tickets.
+- KYC review UX: document secure links are fetched per-document when the review modal opens, not pre-fetched with the list.
 
 ## Decisions, constraints & rationale
 
@@ -41,8 +43,9 @@
 - Stuck onboarding remediation: approve using already-fetched DigiLocker data, mark verified, log approval.
 - Phone number removal was user-requested; a phone number remains only in an internal admin export.
 - Support response times (user-specified): email = 7 working days, support ticket = 3 working days.
-- **Payment status pipeline fix (PAY-20261211-860744):** checkout-close status check can mark payment failed while user is still paying (poll happens before capture; failure message originates from checkout "failed" callback, not pollers; no webhook logged). Second occurrence of this pattern. Correction path: verify capture directly with gateway, then route through the app's normal success pipeline (sets status to settlement-pending, records gateway transaction id, clears failure note, auto-reuses beneficiary's verified merchant KYC). Manual-payout merchant then processes payout via Manual Payout page.
+- **Payment status pipeline fix (PAY-20261211-860744):** checkout-close status check can mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant then processes payout via Manual Payout page.
 - Proposed (not yet approved) fix: delay + re-verify with Razorpay before declaring a payment failed on checkout close.
+- **KYC Verification list fix:** "Failed to fetch" in Admin KYC page was the edge function exceeding compute/resource limits — it loaded all users plus signed URLs for ~1,100 documents in one request. Fix: removed bulk document URL signing from the list load (per-document links fetched only in review modal). Verified live: endpoint returns 200 in ~5s with full user list. Diagnostic pattern: browser "Failed to fetch" on this stack can indicate server-side resource-limit crash, not just CORS/network.
 
 ## Open questions & assumptions
 
@@ -58,3 +61,4 @@
 - Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.
 - Whether other pages (FAQ, Terms) need matching response-time copy is unconfirmed.
 - Whether Razorpay webhooks are configured/working at all (webhook log was entirely absent for the mis-marked payment) — unconfirmed.
+- Awaiting user confirmation that KYC Verification list now loads after the fix.

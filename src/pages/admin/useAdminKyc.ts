@@ -2,10 +2,11 @@ import { useState, useCallback } from 'react';
 import { KycUserEntry } from './types';
 
 const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`;
-const HEADERS = {
+const adminHeaders = (): Record<string, string> => ({
   Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
   'Content-Type': 'application/json',
-};
+  'x-pbc-admin-session': sessionStorage.getItem('pbc_admin_session') || localStorage.getItem('pbc_admin_session') || '',
+});
 
 export function useAdminKyc(adminId: string) {
   const [entries, setEntries] = useState<KycUserEntry[]>([]);
@@ -18,7 +19,7 @@ export function useAdminKyc(adminId: string) {
     try {
       const res = await fetch(`${BASE}/admin-get-kyc-list`, {
         method: 'POST',
-        headers: HEADERS,
+        headers: adminHeaders(),
         body: JSON.stringify({ adminId, statusFilter }),
       });
       const data = await res.json();
@@ -40,7 +41,7 @@ export function useAdminKyc(adminId: string) {
   ) => {
     const res = await fetch(`${BASE}/admin-review-kyc`, {
       method: 'POST',
-      headers: HEADERS,
+      headers: adminHeaders(),
       body: JSON.stringify({ adminId, recordId, table, action, rejectionReason, businessCategorySurgeCharge }),
     });
     const data = await res.json();

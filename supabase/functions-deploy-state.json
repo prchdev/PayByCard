@@ -103,7 +103,7 @@
     },
     "admin-get-kyc-list": {
       "hasChanged": false,
-      "hash": "0d3689826ab85a0555ee21cbdf7ba780537a256b9bb0b861440c5a4ecfdcfe10440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
+      "hash": "37ca497da038e3286dcff1882fde473a455fc2c5cee61d2143e31c7fab4ad074440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     },
     "admin-get-master-settings": {
       "hasChanged": false,
@@ -657,9 +657,9 @@
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
     },
-    "temp-fix-payment": {
+    "temp-diag-kyc": {
       "hasChanged": false,
-      "hash": "45b1d6a8856049535a220b591e76d5c703671dc776d008f1478c902a9401364b"
+      "hash": "3087570b849d728b12e4b9d82a0862d1857476ecbbbce1c24fadc06c2e0e658f440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     }
   }
 }

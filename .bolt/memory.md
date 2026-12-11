@@ -8,6 +8,7 @@
 - Payment lifecycle includes merchant KYC verification (DigiLocker-based) with auto-approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
 - CashFree gateway integration: bank verification via beneficiary account holder name lookup. Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes shared so web and mobile pick them up without app releases.
 - Backend uses edge functions (serverless) with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
+- Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
 
 ## Brand personality & voice
 
@@ -21,6 +22,7 @@
 - Destructive actions (delete, delete-all, end-campaign) use confirmation modals warning exactly what will be removed.
 - Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
 - Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
+- Public-facing support model: phone numbers hidden site-wide (footer, FAQ, Contact Us, Terms, onboarding footer). Contact Us uses a "Raise a Support Ticket" card/button for registered members; email shown only for non-registered members. FAQ answers direct registered users to dashboard support tickets.
 
 ## Decisions, constraints & rationale
 
@@ -31,13 +33,14 @@
 - **Push delivery strategy (current, supersedes all-active-tokens): sends target exactly one device per user (newest working token)** — implemented in both scheduled sender and Send Now after a 200+ notification flood report. Guarantee: one push per user per campaign send, ever.
 - **Push delivery-receipt cleanup:** each send stores Expo delivery ticket ids per device; cron checks receipts and auto-deactivates dead devices (caught 90 dead devices in one run). Ensures "newest device" choice is always working.
 - **Send Now dedup:** skips users already notified today (daily campaigns) or ever (one-time campaigns); "Reset and resend" forces full re-send.
-- Push strategy history: all active tokens → newest-token-only (duplicate fix) → all-active-tokens + receipt cleanup → **one token per user (current)**.
-- 200+ notification report diagnosed as tray accumulation: 11 active campaigns (several repeating daily) plus last week's duplicate sends; per-send delivery was already 1/user. Communicated to user that 5–9 notifications/day is campaign design, not a bug.
+- Push strategy history: all active tokens → newest-token-only → all-active-tokens + receipt cleanup → **one token per user (current)**.
+- 200+ notification report diagnosed as tray accumulation (11 active campaigns, several daily); 5–9 notifications/day is campaign design, not a bug.
 - Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup: 1 row per user per campaign.
 - Automated refunds disabled (per user request); re-enable only on explicit request.
-- CashFree beneficiary validation (server-side only): on failure/blank name/failed status → not added, user sees "Unable to fetch Beneficiary Account Holder Name. Please verify account details." If CashFree disabled, fallback saves user-typed name.
-- KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts "FirstName LastName" and "LastName FirstName" orderings, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
+- CashFree beneficiary validation (server-side only): on failure → user sees "Unable to fetch Beneficiary Account Holder Name. Please verify account details." If CashFree disabled, fallback saves user-typed name.
+- KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts "FirstName LastName" / "LastName FirstName" orderings, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
 - Stuck onboarding remediation: approve using already-fetched DigiLocker data (avoids extra CashFree fee), mark record verified, log approval.
+- Phone number removal was user-requested; a phone number remains only in an internal admin export, not shown publicly.
 
 ## Open questions & assumptions
 
@@ -49,3 +52,4 @@
 - Swap-tolerant KYC comparison approved for this case; edge cases (initials, transliteration, honorifics) unspecified.
 - Whether pravin's duplicate-device issue is fully resolved pending confirmation.
 - Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns (suggested, awaiting response).
+- Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.

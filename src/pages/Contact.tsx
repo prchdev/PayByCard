@@ -44,6 +44,7 @@ export default function Contact() {
                   >
                     support@paybycard.in
                   </a>
+                  <p className="text-sm text-gray-500 mt-3">Response time: within 7 working days</p>
                 </div>
               </div>
             </div>
@@ -58,6 +59,7 @@ export default function Contact() {
                 <div>
                   <h3 className="text-2xl font-bold text-gray-900 mb-2">Raise a Support Ticket</h3>
                   <p className="text-gray-600 mb-3">Registered members get priority support with full tracking</p>
+                  <p className="text-sm text-gray-500 mb-3">Response time: within 3 working days</p>
                   <Link
                     to="/help-support"
                     className="inline-flex items-center text-[#8c76f0] hover:text-purple-700 font-semibold text-lg transition-colors"
@@ -90,7 +92,7 @@ export default function Contact() {
                     </div>
                   </div>
                   <p className="mt-4 text-white/90 text-sm">
-                    We respond to all inquiries within 24 business hours
+                    Email inquiries are answered within 7 working days; support tickets within 3 working days
                   </p>
                 </div>
               </div>

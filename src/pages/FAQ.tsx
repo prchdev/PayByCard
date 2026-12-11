@@ -113,7 +113,7 @@ export default function FAQ() {
         {
           question: 'What should I do if I suspect fraudulent activity on my card?',
           answer:
-            'Immediately contact us at support@paybycard.in or call our helpline +91 88501 44143. Provide the transaction reference number, date/time, amount, and your registered KYC details. If the payment is pending, we will pause & refund; if already processed, you can file a police complaint and we will assist authorized agencies.',
+            'Registered members can raise a support ticket from their dashboard (Help & Support). If you are not yet registered, email us at support@paybycard.in. Provide the transaction reference number, date/time, amount, and your registered KYC details. If the payment is pending, we will pause & refund; if already processed, you can file a police complaint and we will assist authorized agencies.',
         },
       ],
     },
@@ -133,12 +133,9 @@ export default function FAQ() {
         },
         {
           question: 'How do I contact customer support?',
-          answer: `You can reach us via:
+          answer: `Registered members: raise a support ticket from your dashboard under Help & Support — include your transaction reference, date, and relevant details so we can assist you efficiently.
 
-Email: support@paybycard.in
-Helpline: +91 88501 44143
-
-Please include your transaction reference, date, and relevant details so we can assist you efficiently.`,
+Not registered yet: email us at support@paybycard.in.`,
         },
         {
           question: 'What should I do if I lose access to my registered email or phone number?',

@@ -4,7 +4,7 @@ import {
   ShieldCheck, Upload, CheckCircle, AlertCircle, Loader2, Clock, XCircle,
   CreditCard, ScanFace, FileText, RefreshCw, ExternalLink, WifiOff,
   ShieldAlert, User, MapPin, Menu, X, Facebook, Twitter, Linkedin, Instagram,
-  Mail, Phone, Building2, Landmark, Hash, Wallet,
+  Mail, Building2, Landmark, Hash, Wallet,
 } from 'lucide-react';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -879,10 +879,6 @@ function MerchantFooter() {
               <div className="flex items-center space-x-2">
                 <Mail className="w-4 h-4 text-[#8c76f0]" />
                 <span>support@paybycard.in</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Phone className="w-4 h-4 text-[#8c76f0]" />
-                <span>+91 88501 44143</span>
               </div>
             </div>
           </div>

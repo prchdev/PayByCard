@@ -1,4 +1,4 @@
-import { Facebook, Twitter, Linkedin, Instagram, Mail, Phone, MapPin } from 'lucide-react';
+import { Facebook, Twitter, Linkedin, Instagram, Mail, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 interface FooterProps {
@@ -111,10 +111,6 @@ export default function Footer({ onNavigate }: FooterProps) {
               <div className="flex items-center space-x-2">
                 <Mail className="w-4 h-4 text-[#8c76f0]" />
                 <span>support@paybycard.in</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Phone className="w-4 h-4 text-[#8c76f0]" />
-                <span>+91 88501 44143</span>
               </div>
             </div>
           </div>

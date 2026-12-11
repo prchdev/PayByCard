@@ -353,7 +353,6 @@ export default function TermsOfService() {
                 <div className="mt-4 space-y-1">
                   <p><span className="font-semibold">Email:</span> <a href="mailto:support@paybycard.in" className="text-[#8c76f0] hover:underline">support@paybycard.in</a></p>
                   <p><span className="font-semibold">Address:</span> PayByCard Technologies Pvt. Ltd., 3701, IRIS, Runwal Bliss, Crompton Greaves Compound, Kanjurmarg East, Mumbai, Maharashtra 400 042</p>
-                  <p><span className="font-semibold">Phone:</span> <a href="tel:+918850144143" className="text-[#8c76f0] hover:underline">+91 88501 44143</a></p>
                 </div>
               </div>
             </div>

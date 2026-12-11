@@ -1,4 +1,5 @@
-import { Mail, Phone, MapPin, Clock, MessageSquare } from 'lucide-react';
+import { Mail, Ticket, MapPin, Clock, MessageSquare } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 export default function Contact() {
   return (
@@ -36,7 +37,7 @@ export default function Contact() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-bold text-gray-900 mb-2">Email Us</h3>
-                  <p className="text-gray-600 mb-3">Send us an email anytime</p>
+                  <p className="text-gray-600 mb-3">For non-registered members only — registered members please raise a support ticket</p>
                   <a
                     href="mailto:support@paybycard.in"
                     className="text-[#8c76f0] hover:text-purple-700 font-semibold text-lg transition-colors"
@@ -51,18 +52,18 @@ export default function Contact() {
               <div className="flex items-start space-x-4 mb-6">
                 <div className="flex-shrink-0">
                   <div className="w-14 h-14 bg-gradient-to-r from-[#8c76f0] to-purple-600 rounded-2xl flex items-center justify-center shadow-lg">
-                    <Phone className="w-7 h-7 text-white" />
+                    <Ticket className="w-7 h-7 text-white" />
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-2">Call Us</h3>
-                  <p className="text-gray-600 mb-3">Give us a call during business hours</p>
-                  <a
-                    href="tel:+918850144143"
-                    className="text-[#8c76f0] hover:text-purple-700 font-semibold text-lg transition-colors"
+                  <h3 className="text-2xl font-bold text-gray-900 mb-2">Raise a Support Ticket</h3>
+                  <p className="text-gray-600 mb-3">Registered members get priority support with full tracking</p>
+                  <Link
+                    to="/help-support"
+                    className="inline-flex items-center text-[#8c76f0] hover:text-purple-700 font-semibold text-lg transition-colors"
                   >
-                    +91 88501 44143
-                  </a>
+                    Raise Support Ticket
+                  </Link>
                 </div>
               </div>
             </div>
@@ -139,15 +140,15 @@ export default function Contact() {
                 <span>Email Support</span>
               </span>
             </a>
-            <a
-              href="tel:+918850144143"
+            <Link
+              to="/help-support"
               className="group relative inline-flex items-center justify-center px-10 py-4 text-base font-bold transition-all duration-300 hover:scale-105"
             >
               <span className="relative bg-white border-2 border-[#8c76f0] text-[#8c76f0] rounded-full px-10 py-4 shadow-lg flex items-center space-x-2 hover:bg-purple-50">
-                <Phone className="w-5 h-5" />
-                <span>Call Us</span>
+                <Ticket className="w-5 h-5" />
+                <span>Raise Support Ticket</span>
               </span>
-            </a>
+            </Link>
           </div>
         </div>
       </section>

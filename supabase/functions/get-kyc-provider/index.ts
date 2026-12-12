@@ -20,28 +20,25 @@ Deno.serve(async (req: Request) => {
       .from('kyc_method_settings')
       .select('id, provider_name, environment, is_enabled, is_default')
       .eq('is_enabled', true)
-      .order('is_default', { ascending: false })
-      .limit(1);
+      .order('is_default', { ascending: false });
 
     if (error) {
       // Table may not exist yet — return no provider available
       return new Response(
-        JSON.stringify({ provider: null }),
+        JSON.stringify({ providers: [], provider: null }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const provider = providers && providers.length > 0 ? providers[0] : null;
-
+    const list = providers || [];
     return new Response(
-      JSON.stringify({ provider }),
+      JSON.stringify({ providers: list, provider: list.length > 0 ? list[0] : null }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     return new Response(
-      JSON.stringify({ provider: null }),
+      JSON.stringify({ providers: [], provider: null }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
 });
-

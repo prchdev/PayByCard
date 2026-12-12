@@ -323,7 +323,7 @@ export default function DigiLockerFlow({ userId, providerName, authToken, onSucc
       const res = await fetch(`${SUPABASE_URL}/functions/v1/digilocker-kyc`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, action: 'get_auth_url', codeChallenge, platform: 'web' }),
+        body: JSON.stringify({ userId, action: 'get_auth_url', codeChallenge, platform: 'web', provider_name: providerName }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to get authorization URL');
@@ -405,7 +405,7 @@ export default function DigiLockerFlow({ userId, providerName, authToken, onSucc
       const res = await fetch(`${SUPABASE_URL}/functions/v1/digilocker-kyc`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, action: 'check_status', verificationId: vid }),
+        body: JSON.stringify({ userId, action: 'check_status', verificationId: vid, provider_name: providerName }),
       });
       const data = await res.json();
       const status: string = (data.status || '').toUpperCase();
@@ -475,6 +475,7 @@ export default function DigiLockerFlow({ userId, providerName, authToken, onSucc
           redirectUri: resolvedRedirectUri,
           codeVerifier: resolvedCodeVerifier,
           ipAddress,
+          provider_name: providerName,
         }),
       });
       const data = await res.json();

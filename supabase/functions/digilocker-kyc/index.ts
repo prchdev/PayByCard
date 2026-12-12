@@ -20,6 +20,7 @@ interface DigiLockerKycRequest {
   codeVerifier?: string;
   ipAddress?: string;
   platform?: string;
+  provider_name?: string;
 }
 
 const ADDRESS_PROOF_FAIL_CODES = new Set(['DRIVING_LICENSE_UNAVAILABLE', 'ADDRESS_PROOF_UNAVAILABLE']);
@@ -1244,7 +1245,7 @@ serveUser(async (req: Request) => {
 
   try {
     const body: DigiLockerKycRequest = await req.json();
-    const { userId, action, authCode, verificationId: bodyVerificationId, redirectUri: bodyRedirectUri, codeChallenge, codeVerifier, ipAddress, platform } = body;
+    const { userId, action, authCode, verificationId: bodyVerificationId, redirectUri: bodyRedirectUri, codeChallenge, codeVerifier, ipAddress, platform, provider_name: requestedProvider } = body;
     const isMobile = platform === 'mobile';
 
     if (!userId) throw new Error('Missing userId');
@@ -1270,12 +1271,13 @@ serveUser(async (req: Request) => {
       );
     }
 
-    const { data: providers, error: providerError } = await supabase
+    let providerQuery = supabase
       .from('kyc_method_settings')
       .select('*')
       .eq('is_enabled', true)
-      .order('is_default', { ascending: false })
-      .limit(1);
+      .order('is_default', { ascending: false });
+    if (requestedProvider) providerQuery = providerQuery.eq('provider_name', requestedProvider);
+    const { data: providers, error: providerError } = await providerQuery.limit(1);
 
     if (providerError || !providers || providers.length === 0) {
       return new Response(

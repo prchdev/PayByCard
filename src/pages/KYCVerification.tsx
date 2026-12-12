@@ -71,6 +71,8 @@ export default function KYCVerification() {
   const { logout } = useAuth();
 
   const [provider, setProvider] = useState<KycProvider | null>(null);
+  const [providers, setProviders] = useState<KycProvider[]>([]);
+  const [selectedProviderName, setSelectedProviderName] = useState<string | null>(null);
   const [providerLoading, setProviderLoading] = useState(true);
   const [kycMethod, setKycMethod] = useState<KycMethod>(null);
   const [digilockerDone, setDigilockerDone] = useState(false);
@@ -108,6 +110,7 @@ export default function KYCVerification() {
       });
       const data = await res.json();
       setProvider(data.provider || null);
+      setProviders(data.providers || (data.provider ? [data.provider] : []));
     } catch {
       setProvider(null);
     } finally {
@@ -166,6 +169,8 @@ export default function KYCVerification() {
   const showDigilockerOption = !providerLoading && provider !== null && !alreadyVerified;
 
   const effectiveMethod = kycMethod ?? (showDigilockerOption ? 'digilocker' : (allowManualKyc ? 'manual' : null));
+  const activeProviderName = selectedProviderName ?? provider?.provider_name ?? '';
+  const activeProvider = providers.find(p => p.provider_name === activeProviderName) ?? provider;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -281,33 +286,38 @@ export default function KYCVerification() {
                             Choose how you'd like to complete your KYC
                           </p>
                         </div>
-                        <div className={`p-4 ${allowManualKyc ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-3'}`}>
-                          <button
-                            onClick={() => setKycMethod('digilocker')}
-                            className={`flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all ${
-                              effectiveMethod === 'digilocker'
-                                ? 'border-[#8c76f0] bg-purple-50'
-                                : 'border-gray-200 hover:border-[#8c76f0] hover:bg-purple-50/40'
-                            }`}
-                          >
-                            <div className="w-9 h-9 bg-gradient-to-r from-purple-100 to-violet-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                              <ScanFace className="w-5 h-5 text-[#8c76f0]" />
-                            </div>
-                            <div>
-                              <p className="font-semibold text-gray-900 text-sm">{provider.provider_name}</p>
-                              <p className="text-xs text-gray-500 mt-0.5">
-                                Instant, paperless verification using your DigiLocker account
-                              </p>
-                              <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                <span className="inline-block text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
-                                  Recommended
-                                </span>
-                                <span className="inline-block text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
-                                  Instant
-                                </span>
+                        <div className={`p-4 grid gap-3 ${providers.length + (allowManualKyc ? 1 : 0) > 2 ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
+                          {providers.map((p) => (
+                            <button
+                              key={p.id}
+                              onClick={() => { setSelectedProviderName(p.provider_name); setKycMethod('digilocker'); }}
+                              className={`flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                                effectiveMethod === 'digilocker' && activeProviderName === p.provider_name
+                                  ? 'border-[#8c76f0] bg-purple-50'
+                                  : 'border-gray-200 hover:border-[#8c76f0] hover:bg-purple-50/40'
+                              }`}
+                            >
+                              <div className="w-9 h-9 bg-gradient-to-r from-purple-100 to-violet-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                                <ScanFace className="w-5 h-5 text-[#8c76f0]" />
                               </div>
-                            </div>
-                          </button>
+                              <div>
+                                <p className="font-semibold text-gray-900 text-sm">{p.provider_name}</p>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                  Instant, paperless verification using your DigiLocker account
+                                </p>
+                                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                  {p.is_default && (
+                                    <span className="inline-block text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
+                                      Recommended
+                                    </span>
+                                  )}
+                                  <span className="inline-block text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
+                                    Instant
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          ))}
 
                           {allowManualKyc && (
                             <button
@@ -337,10 +347,10 @@ export default function KYCVerification() {
                     )}
 
                 {/* DigiLocker Flow */}
-                {effectiveMethod === 'digilocker' && provider && !digilockerDone && (
+                {effectiveMethod === 'digilocker' && activeProvider && !digilockerDone && (
                   <DigiLockerFlow
                     userId={userId}
-                    providerName={provider.provider_name}
+                    providerName={activeProvider.provider_name}
                     authToken=""
                     onSuccess={handleDigiLockerSuccess}
                     onFallback={handleDigiLockerFallback}

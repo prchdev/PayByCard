@@ -18,6 +18,7 @@ interface MerchantDigiLockerRequest {
   codeChallenge?: string;
   codeVerifier?: string;
   platform?: string;
+  provider_name?: string;
 }
 
 type AddressProofType = 'aadhar' | 'passport' | 'voter_id' | 'driving_license';
@@ -814,6 +815,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const body: MerchantDigiLockerRequest = await req.json();
+    const requestedProvider = body.provider_name;
     const { token, action, authCode, verificationId: bodyVerificationId, redirectUri: bodyRedirectUri, codeChallenge, codeVerifier, platform } = body;
     const isMobile = platform === 'mobile';
 
@@ -831,12 +833,13 @@ Deno.serve(async (req: Request) => {
     const now = new Date();
     if (now > new Date(record.expires_at)) throw new Error('This link has expired');
 
-    const { data: providers, error: providerError } = await supabase
+    let providerQuery = supabase
       .from('kyc_method_settings')
       .select('*')
       .eq('is_enabled', true)
-      .order('is_default', { ascending: false })
-      .limit(1);
+      .order('is_default', { ascending: false });
+    if (requestedProvider) providerQuery = providerQuery.eq('provider_name', requestedProvider);
+    const { data: providers, error: providerError } = await providerQuery.limit(1);
 
     if (providerError || !providers || providers.length === 0) {
       return new Response(

@@ -5,12 +5,13 @@
 - Admin Dashboard for managing/reporting — Reports page with filtering, sorting, search, and pagination of records (likely transactions).
 - Bulk email campaign system: cron-driven batch processing with per-recipient status tracking (pending, sending, sent, failed).
 - Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; delete cascades to campaign, delivery records, and in-app notifications.
-- Payment lifecycle includes merchant KYC verification (DigiLocker-based) with auto-approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
+- Payment lifecycle includes merchant KYC verification (DigiLocker + CashFree DigiLocker methods) with auto-approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
 - CashFree gateway integration: bank verification via beneficiary account holder name lookup. Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes shared so web and mobile pick them up without app releases.
 - Razorpay gateway also in use; some merchants on manual payout mode (payouts processed via Manual Payout page).
 - Backend uses edge functions (serverless) with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
 - Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
 - Scale context: ~1,400+ users, ~1,100 KYC ID documents — bulk operations must be avoided in single requests.
+- **KYC method settings are dynamic**: enabled methods (DigiLocker, CashFree DigiLocker, Manual Upload) come from settings; UI must show all enabled methods and let the user choose.
 
 ## Brand personality & voice
 
@@ -24,8 +25,9 @@
 - Destructive actions (delete, delete-all, end-campaign) use confirmation modals warning exactly what will be removed.
 - Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
 - Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
-- Public-facing support model: phone numbers hidden site-wide (footer, FAQ, Contact Us, Terms, onboarding footer). Contact Us has two cards — "Raise a Support Ticket" (registered members) with **Response time: within 3 working days**, and Email Us (non-registered members) with **Response time: within 7 working days**. Working Hours note states both response times. FAQ answers direct registered users to dashboard support tickets.
+- Public-facing support model: phone numbers hidden site-wide. Contact Us has two cards — "Raise a Support Ticket" (registered members, response within 3 working days) and Email Us (non-registered, within 7 working days). FAQ answers direct registered users to dashboard support tickets.
 - KYC review UX: document secure links are fetched per-document when the review modal opens, not pre-fetched with the list.
+- **KYC method selection UI**: selectable cards, one per enabled method; first/default method gets a "Recommended" badge; disabled methods (e.g. Manual) are hidden and appear automatically when enabled in settings.
 
 ## Decisions, constraints & rationale
 
@@ -33,19 +35,19 @@
 - Reports latency fixed: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` via `useCallback`; filter handlers call `setPage(1)`.
 - Reports search scope: payment id (full UUID), order id (`order_...` via `gateway_response->order->>id`), gateway transaction id, payment reference, beneficiary name, invoice number.
 - Bulk email rate limits: substring detection ("rate limit", "429", "too many requests", "throttle"); pause 60s, retry; still-limited recipients reset to "pending"; extended lock window.
-- **Push delivery strategy (current): sends target exactly one device per user (newest working token)** — in both scheduled sender and Send Now. One push per user per campaign send, ever.
+- **Push delivery strategy (current): sends target exactly one device per user (newest working token)** in both scheduled sender and Send Now; one push per user per campaign send, ever.
 - Push delivery-receipt cleanup: per-device Expo ticket ids stored; cron checks receipts and auto-deactivates dead devices.
-- Send Now dedup: skips users already notified today (daily campaigns) or ever (one-time); "Reset and resend" forces full re-send.
+- Send Now dedup: skips users already notified today (daily) or ever (one-time); "Reset and resend" forces full re-send.
 - Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup: 1 row per user per campaign.
 - Automated refunds disabled (per user request); re-enable only on explicit request.
 - CashFree beneficiary validation (server-side only): on failure → "Unable to fetch Beneficiary Account Holder Name…" message; if CashFree disabled, fallback saves user-typed name.
 - KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts first/last name order swaps, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
 - Stuck onboarding remediation: approve using already-fetched DigiLocker data, mark verified, log approval.
 - Phone number removal was user-requested; a phone number remains only in an internal admin export.
-- Support response times (user-specified): email = 7 working days, support ticket = 3 working days.
-- **Payment status pipeline fix (PAY-20261211-860744):** checkout-close status check can mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant then processes payout via Manual Payout page.
-- Proposed (not yet approved) fix: delay + re-verify with Razorpay before declaring a payment failed on checkout close.
-- **KYC Verification list fix:** "Failed to fetch" in Admin KYC page was the edge function exceeding compute/resource limits — it loaded all users plus signed URLs for ~1,100 documents in one request. Fix: removed bulk document URL signing from the list load (per-document links fetched only in review modal). Verified live: endpoint returns 200 in ~5s with full user list. Diagnostic pattern: browser "Failed to fetch" on this stack can indicate server-side resource-limit crash, not just CORS/network.
+- **KYC method chooser fix (shipped):** server now returns the full list of enabled KYC methods; user KYC page and merchant onboarding render a selectable card per method, and the chosen method is passed through the verification flow. Native app picks this up server-side without a release (its flow uses the recommended method until screens are updated). Manual Upload appears automatically when its setting is enabled.
+- **Payment status pipeline fix (PAY-20261211-860744):** checkout-close status check could mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant processes payout via Manual Payout page.
+- Proposed (not yet approved): delay + re-verify with Razorpay before declaring a payment failed on checkout close.
+- **KYC Verification list fix:** "Failed to fetch" in Admin KYC page was the edge function exceeding compute limits (bulk signed URLs for ~1,100 docs in one request). Fix: per-document links fetched only in review modal. Verified live: 200 in ~5s. Diagnostic pattern: browser "Failed to fetch" on this stack can indicate server-side resource-limit crash, not just CORS/network.
 
 ## Open questions & assumptions
 
@@ -56,9 +58,9 @@
 - CashFree-disabled fallback (save user-typed name) not yet questioned by user.
 - Swap-tolerant KYC comparison approved for this case; edge cases (initials, transliteration, honorifics) unspecified.
 - Whether pravin's duplicate-device issue is fully resolved pending confirmation.
-- Whether user will approve the proposed "wait and re-verify before failing" fix for premature payment-failure markings (offered, awaiting response).
-- Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns (suggested, awaiting response).
+- Whether user will approve the proposed "wait and re-verify before failing" fix for premature payment-failure markings.
+- Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns.
 - Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.
 - Whether other pages (FAQ, Terms) need matching response-time copy is unconfirmed.
-- Whether Razorpay webhooks are configured/working at all (webhook log was entirely absent for the mis-marked payment) — unconfirmed.
-- Awaiting user confirmation that KYC Verification list now loads after the fix.
+- Whether Razorpay webhooks are configured/working at all (webhook log absent for the mis-marked payment) — unconfirmed.
+- Whether user wants the KYC method-choice UI added to the native app screens (offered; that repo needs explicit approval).

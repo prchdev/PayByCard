@@ -47,7 +47,8 @@
 - Phone number removal was user-requested; a phone number remains only in an internal admin export.
 - KYC method chooser fix (shipped): server returns full list of enabled KYC methods; user KYC page and merchant onboarding render selectable cards; chosen method passed through verification flow. Native app picks this up server-side until screens are updated.
 - Payment status pipeline fix (PAY-20261211-860744): checkout-close status check could mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant processes payout via Manual Payout page.
-- **Recheck Transaction Status (shipped, live):** new admin-only edge function re-verifies a Failed payment directly with Razorpay; if successful, routes through the exact normal settlement flow (completed status, auto-payout or manual-payout/KYC-onboarding path, gateway transaction id recorded). Restrictions: Failed status only, within past 10 days of current date, admin session required — enforced server-side, not just UI. If Razorpay says not successful, nothing changes; short explanation shown and attempt logged in transaction history. List auto-refreshes on success. Serves as practical workaround for premature-failed-marking while the wait-and-re-verify fix is undecided.
+- Recheck Transaction Status (shipped, live): admin-only edge function re-verifies a Failed payment directly with Razorpay; on success routes through the exact normal settlement flow. Restrictions: Failed status only, within past 10 days, admin session enforced server-side. If Razorpay says not successful, nothing changes; short explanation shown and attempt logged in transaction history. List auto-refreshes on success.
+- **Status-history constraint fix (PAY-20261210-548756, shipped):** the recheck pipeline correctly moved the payment to `kyc_pending` but the transaction status-history table's check constraint (allowing only success/failed/pending/cancelled) rejected the insert, making the whole operation report failure. Fix: widened the DB check constraint to accept all statuses the settlement flow uses, and repaired the record. Lesson: DB-level check constraints must be kept in sync with all statuses the settlement pipeline can emit, otherwise mid-pipeline failures surface as misleading total failures even though the main work succeeded.
 - Diagnostic pattern: browser "Failed to fetch" on this stack can indicate a server-side resource-limit crash (e.g. edge function compute limit), not just CORS/network.
 
 ## Open questions & assumptions
@@ -60,8 +61,4 @@
 - Swap-tolerant KYC comparison approved for this case; edge cases (initials, transliteration, honorifics) unspecified.
 - Whether pravin's duplicate-device issue is fully resolved pending confirmation.
 - Whether user will approve the proposed "wait and re-verify before failing" fix for premature payment-failure markings.
-- Whether user wants to reduce notification volume by ending/pausing some of the 11 daily campaigns.
-- Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.
-- Whether other pages (FAQ, Terms) need matching response-time copy is unconfirmed.
-- Whether Razorpay webhooks are configured/working at all (webhook log absent for the mis-marked payment) — unconfirmed.
-- Whether user wants the KYC method-choic…
+- Whether user wants to reduce notification volume by ending/pausing s…

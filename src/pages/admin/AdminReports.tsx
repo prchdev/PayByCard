@@ -1307,6 +1307,40 @@ export default function AdminReports() {
     }
   };
 
+  const [recheckProcessingId, setRecheckProcessingId] = useState<string | null>(null);
+  const [recheckResult, setRecheckResult] = useState<{ id: string; ok: boolean; message: string } | null>(null);
+
+  // Recheck button: only failed transactions within the past 10 days
+  const isRecheckEligible = (r: TxRecord) => {
+    const ds = r.display_status || r.status;
+    if (ds !== 'failed') return false;
+    const created = new Date(r.created_at).getTime();
+    return Number.isFinite(created) && (Date.now() - created) <= 10 * 24 * 60 * 60 * 1000;
+  };
+
+  const handleRecheck = async (record: TxRecord) => {
+    setRecheckProcessingId(record.id);
+    setRecheckResult(null);
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-recheck-transaction`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminId, paymentId: record.id }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Recheck failed');
+      setRecheckResult({ id: record.id, ok: data.newStatus === 'completed', message: data.message || 'Recheck complete' });
+      if (data.newStatus === 'completed') fetchRecords(page, pageSize);
+    } catch (err: any) {
+      setRecheckResult({ id: record.id, ok: false, message: err.message || 'Recheck failed' });
+    } finally {
+      setRecheckProcessingId(null);
+    }
+  };
+
   useEffect(() => {
     if (!adminId) navigate('/admin/login');
   }, [adminId, navigate]);
@@ -1648,7 +1682,25 @@ export default function AdminReports() {
                                 {ds === 'on_hold' ? 'Unhold' : 'Hold'}
                               </button>
                             )}
+                            {isRecheckEligible(r) && (
+                              <button
+                                onClick={() => handleRecheck(r)}
+                                disabled={recheckProcessingId === r.id}
+                                className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors whitespace-nowrap disabled:opacity-50"
+                                title="Verify this transaction's status with the payment gateway"
+                              >
+                                {recheckProcessingId === r.id
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <RefreshCw className="w-3.5 h-3.5" />}
+                                Recheck Transaction Status
+                              </button>
+                            )}
                           </div>
+                          {recheckResult && recheckResult.id === r.id && (
+                            <p className={`mt-1.5 text-xs font-medium ${recheckResult.ok ? 'text-green-600' : 'text-amber-600'}`}>
+                              {recheckResult.message}
+                            </p>
+                          )}
                         </td>
                       </tr>
                     );

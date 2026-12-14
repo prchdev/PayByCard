@@ -656,6 +656,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "admin-recheck-transaction": {
+      "hasChanged": false,
+      "hash": "5db72d063b32e5b2f77040947fcc0111d4d7f3fb5fdce4ca3cafecad5133a4a9440df82b38a820e3093422a80e8a54f2d6ab081a699d97a4e0a3d13fa3f711ea"
     }
   }
 }

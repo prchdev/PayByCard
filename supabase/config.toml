@@ -81,6 +81,9 @@ verify_jwt = false
 [functions.admin-reset-password]
 verify_jwt = false
 
+[functions.admin-recheck-transaction]
+verify_jwt = false
+
 [functions.admin-save-email-settings]
 verify_jwt = false
 [functions.send-kyc-reminder]

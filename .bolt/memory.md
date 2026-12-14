@@ -11,7 +11,7 @@
 - Backend uses edge functions (serverless) with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
 - Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
 - Scale context: ~1,400+ users, ~1,100 KYC ID documents — bulk operations must be avoided in single requests.
-- **KYC method settings are dynamic**: enabled methods (DigiLocker, CashFree DigiLocker, Manual Upload) come from settings; UI must show all enabled methods and let the user choose.
+- KYC method settings are dynamic: enabled methods (DigiLocker, CashFree DigiLocker, Manual Upload) come from settings; UI must show all enabled methods and let the user choose.
 
 ## Brand personality & voice
 
@@ -27,7 +27,8 @@
 - Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery; destructive/ambiguous actions made explicit.
 - Public-facing support model: phone numbers hidden site-wide. Contact Us has two cards — "Raise a Support Ticket" (registered members, response within 3 working days) and Email Us (non-registered, within 7 working days). FAQ answers direct registered users to dashboard support tickets.
 - KYC review UX: document secure links are fetched per-document when the review modal opens, not pre-fetched with the list.
-- **KYC method selection UI**: selectable cards, one per enabled method; first/default method gets a "Recommended" badge; disabled methods (e.g. Manual) are hidden and appear automatically when enabled in settings.
+- KYC method selection UI: selectable cards, one per enabled method; first/default method gets a "Recommended" badge; disabled methods hidden until enabled in settings.
+- Conditional row-action pattern: buttons appear only on qualifying rows (e.g. "Recheck Transaction Status" only on Failed transactions within 10 days); inline status/error explanation shown under the button when no change results.
 
 ## Decisions, constraints & rationale
 
@@ -35,7 +36,7 @@
 - Reports latency fixed: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` via `useCallback`; filter handlers call `setPage(1)`.
 - Reports search scope: payment id (full UUID), order id (`order_...` via `gateway_response->order->>id`), gateway transaction id, payment reference, beneficiary name, invoice number.
 - Bulk email rate limits: substring detection ("rate limit", "429", "too many requests", "throttle"); pause 60s, retry; still-limited recipients reset to "pending"; extended lock window.
-- **Push delivery strategy (current): sends target exactly one device per user (newest working token)** in both scheduled sender and Send Now; one push per user per campaign send, ever.
+- Push delivery strategy (current): sends target exactly one device per user (newest working token) in both scheduled sender and Send Now; one push per user per campaign send, ever.
 - Push delivery-receipt cleanup: per-device Expo ticket ids stored; cron checks receipts and auto-deactivates dead devices.
 - Send Now dedup: skips users already notified today (daily) or ever (one-time); "Reset and resend" forces full re-send.
 - Notification deletion: admin-only, edit-permission gated; cascade removes campaign + delivery records + in-app notifications. In-app dedup: 1 row per user per campaign.
@@ -44,10 +45,10 @@
 - KYC name comparison (fixed after PAY-20261209-257972): auto-approval accepts first/last name order swaps, middle-name tolerance, case/formatting tolerated; self-transfer guard uses same comparison.
 - Stuck onboarding remediation: approve using already-fetched DigiLocker data, mark verified, log approval.
 - Phone number removal was user-requested; a phone number remains only in an internal admin export.
-- **KYC method chooser fix (shipped):** server now returns the full list of enabled KYC methods; user KYC page and merchant onboarding render a selectable card per method, and the chosen method is passed through the verification flow. Native app picks this up server-side without a release (its flow uses the recommended method until screens are updated). Manual Upload appears automatically when its setting is enabled.
-- **Payment status pipeline fix (PAY-20261211-860744):** checkout-close status check could mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant processes payout via Manual Payout page.
-- Proposed (not yet approved): delay + re-verify with Razorpay before declaring a payment failed on checkout close.
-- **KYC Verification list fix:** "Failed to fetch" in Admin KYC page was the edge function exceeding compute limits (bulk signed URLs for ~1,100 docs in one request). Fix: per-document links fetched only in review modal. Verified live: 200 in ~5s. Diagnostic pattern: browser "Failed to fetch" on this stack can indicate server-side resource-limit crash, not just CORS/network.
+- KYC method chooser fix (shipped): server returns full list of enabled KYC methods; user KYC page and merchant onboarding render selectable cards; chosen method passed through verification flow. Native app picks this up server-side until screens are updated.
+- Payment status pipeline fix (PAY-20261211-860744): checkout-close status check could mark payment failed while user is still paying. Correction path: verify capture directly with gateway, then route through normal success pipeline (settlement-pending, gateway transaction id recorded, failure note cleared, auto-reuse of beneficiary's verified merchant KYC). Manual-payout merchant processes payout via Manual Payout page.
+- **Recheck Transaction Status (shipped, live):** new admin-only edge function re-verifies a Failed payment directly with Razorpay; if successful, routes through the exact normal settlement flow (completed status, auto-payout or manual-payout/KYC-onboarding path, gateway transaction id recorded). Restrictions: Failed status only, within past 10 days of current date, admin session required — enforced server-side, not just UI. If Razorpay says not successful, nothing changes; short explanation shown and attempt logged in transaction history. List auto-refreshes on success. Serves as practical workaround for premature-failed-marking while the wait-and-re-verify fix is undecided.
+- Diagnostic pattern: browser "Failed to fetch" on this stack can indicate a server-side resource-limit crash (e.g. edge function compute limit), not just CORS/network.
 
 ## Open questions & assumptions
 
@@ -63,4 +64,4 @@
 - Support-ticket routing link target in Contact Us assumed correct; no user confirmation yet.
 - Whether other pages (FAQ, Terms) need matching response-time copy is unconfirmed.
 - Whether Razorpay webhooks are configured/working at all (webhook log absent for the mis-marked payment) — unconfirmed.
-- Whether user wants the KYC method-choice UI added to the native app screens (offered; that repo needs explicit approval).
+- Whether user wants the KYC method-choic…

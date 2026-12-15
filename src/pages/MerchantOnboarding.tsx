@@ -926,6 +926,7 @@ export default function MerchantOnboarding() {
 
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<'pending' | 'verified' | 'expired' | 'refunded' | 'rejected' | 'payment_unavailable' | 'error'>('pending');
+  // 'submitted' reuses the existing submitted screen (shown when status === 'verified' || submitted)
   const [data, setData] = useState<OnboardingData | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -959,6 +960,7 @@ export default function MerchantOnboarding() {
       if (!res.ok) { setStatus('error'); setErrorMessage(result.error || 'Invalid link'); return; }
 
       if (result.status === 'verified') { setStatus('verified'); }
+      else if (result.status === 'submitted') { setStatus('submitted'); setSubmitted(true); }
       else if (result.status === 'expired') { setStatus('expired'); }
       else if (result.status === 'refunded') { setStatus('refunded'); }
       else if (result.status === 'payment_unavailable') { setStatus('payment_unavailable'); setErrorMessage(result.message || 'KYC is no longer available for this transaction.'); }
@@ -1074,11 +1076,11 @@ export default function MerchantOnboarding() {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <CheckCircle className="w-8 h-8 text-green-600" />
               </div>
-              <h2 className="text-xl font-bold text-gray-900 mb-2">KYC Verified</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-2">{status === 'submitted' ? 'KYC Submitted' : 'KYC Verified'}</h2>
               <p className="text-gray-600">
-                {digilockerDone
-                  ? 'Your identity has been automatically verified via DigiLocker. The payment will be processed shortly.'
-                  : 'Your merchant KYC has been submitted for review. The payment will be processed shortly.'}
+                {status === 'submitted' || (!digilockerDone && submitted)
+                  ? 'Your merchant KYC documents have been submitted and are awaiting admin review. The payment will be processed once the review is approved. You can close this page — we will notify you of the outcome.'
+                  : 'Your identity has been automatically verified via DigiLocker. The payment will be processed shortly.'}
               </p>
             </div>
             {verifiedKycData && <KycSummaryCard kycData={verifiedKycData} />}

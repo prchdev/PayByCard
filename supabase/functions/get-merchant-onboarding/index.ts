@@ -132,6 +132,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    if (record.status === "submitted") {
+      return new Response(
+        JSON.stringify({
+          status: "submitted",
+          message: "Your KYC documents have been submitted and are awaiting admin review. The payment will be processed once the review is approved.",
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const now = new Date();
     const expiresAt = new Date(record.expires_at);
 

@@ -127,7 +127,7 @@
     },
     "admin-get-pending-payouts": {
       "hasChanged": false,
-      "hash": "97fbbef12533a7023a4d3a042cb30ee4f582a9d64dad2e0b54d33349384ced9eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "637e27caf3bb4e5454b269a5b273565ebeab37c3583ec26914af842b74bc073faad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-get-support-tickets": {
       "hasChanged": false,
@@ -257,10 +257,6 @@
       "hasChanged": false,
       "hash": "395e6b54c3ede84e45d62711ac37d9bbe7c831f61a176bf10657960e2f1d4908aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
-    "auto-refund-kyc-expired": {
-      "hasChanged": false,
-      "hash": "893f079e4122b34f17f2bd089d42af4ad76bc3cd0748a2920337eb1b742cef48"
-    },
     "calculate-payment-option-charges": {
       "hasChanged": false,
       "hash": "7ab7c182581613ee5c4b7dfd01b157c6fb195688a33edec8b8e1b33a00869dbb"
@@ -363,7 +359,7 @@
     },
     "get-merchant-onboarding": {
       "hasChanged": false,
-      "hash": "5db41aa0167859f8c76cc73e7fc38c0bf9ca9b16c1b05d29f000f0b4ee80b789aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "c683e0e3f40bf7f1bb3a7bf6b465b1f27b037a5b6ee1d9057156ec7408685dfbaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "get-payment-categories-list": {
       "hasChanged": false,

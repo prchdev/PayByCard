@@ -51,7 +51,7 @@ serveAdmin(async (req: Request) => {
         payment_category_id, gateway_settlement_status, auto_payout_failed,
         payout_mode, category_details, payment_gateway_settings(*), beneficiaries(*)
       `)
-      .in("status", ["settlement_pending", "settlement_in_progress", "kyc_pending", "merchant_kyc_review"])
+      .in("status", ["settlement_pending", "settlement_in_progress"])
       .order("created_at", { ascending: false });
 
     // Card used for each payment, from My Cards (link table → user_cards)
@@ -79,11 +79,7 @@ serveAdmin(async (req: Request) => {
       );
     }
 
-    const manualPayments = (pendingPayments || []).filter(
-      (p: any) =>
-        (p.payout_mode ?? p.payment_gateway_settings?.payout_mode) === "manual" ||
-        (p.auto_payout_failed === true && p.status === "settlement_in_progress")
-    );
+    const manualPayments = pendingPayments || [];
 
     const { data: existingPayouts } = await supabase
       .from("payouts")

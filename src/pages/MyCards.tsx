@@ -46,7 +46,7 @@ interface UserCard {
 
 const STATUS_CONFIG: Record<string, { label: string; badgeClass: string; icon: any }> = {
   not_submitted: { label: 'Not Submitted', badgeClass: 'bg-gray-50 text-gray-700 border border-gray-200', icon: AlertCircle },
-  submitted: { label: 'Submitted for Review', badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200', icon: Clock },
+  submitted: { label: 'Admin Review Pending', badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200', icon: Clock },
   verified: { label: 'Verified', badgeClass: 'bg-green-50 text-green-700 border border-green-200', icon: CheckCircle },
   third_party: { label: 'Third Party Card', badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200', icon: ShieldCheck },
   rejected: { label: 'Rejected', badgeClass: 'bg-red-50 text-red-700 border border-red-200', icon: XCircle },
@@ -60,12 +60,13 @@ const TXN_STATUS_CONFIG: Record<string, { label: string; className: string }> = 
   pending: { label: 'Processing', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
   settlement_pending: { label: 'Settlement', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
   settlement_in_progress: { label: 'Settlement', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
-  kyc_pending: { label: 'KYC Pending', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
+  kyc_pending: { label: 'Merchant KYC Pending', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
   refunded: { label: 'Refunded', className: 'bg-orange-50 text-orange-700 border border-orange-200' },
   refund_pending: { label: 'Refund Pending', className: 'bg-rose-50 text-rose-700 border border-rose-200' },
   card_verification_pending: { label: 'Card Verification', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
   card_verification_failed: { label: 'Card Verification Failed', className: 'bg-red-50 text-red-700 border border-red-200' },
   merchant_kyc_failed: { label: 'Merchant KYC Failed', className: 'bg-red-50 text-red-700 border border-red-200' },
+  merchant_kyc_review: { label: 'Merchant KYC Review Pending', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
 };
 
 function TxnStatusBadge({ status }: { status: string }) {
@@ -366,6 +367,15 @@ export default function MyCards() {
                     <p className="text-xs text-gray-600">
                       Name match: {Math.round((card.ai_verification_result.name_match_score || 0) * 100)}%
                       {card.ai_verification_result.last4_match ? ' • Last 4: Matched' : ''}
+                    </p>
+                  </div>
+                )}
+
+                {card.status === 'submitted' && card.ai_verification_result && (
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
+                    <p className="text-xs text-blue-700 font-medium">
+                      <Clock className="w-3.5 h-3.5 inline mr-1" />
+                      Awaiting admin review — no action needed. We will notify you once the review is complete.
                     </p>
                   </div>
                 )}

@@ -44,7 +44,10 @@
 - CashFree beneficiary validation is server-side only; fallback saves user-typed name when CashFree disabled.
 - KYC name comparison tolerates name-order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck onboarding remediation: approve from already-fetched DigiLocker data.
 - **Card fields on admin transaction tables (deployed):** Reports and Manual Payout pages show "Card Last 4" and "Name on Card" (also in CSV exports). Server joins `card_payment_links` → `user_cards.name_on_card`, falling back to `payments.card_last_four` / `card_name_on_card`. Last-4 sortable on both pages.
-- **Identity from session token (deployed pattern):** mobile app doesn't send `userId` in request bodies; server endpoints derive identity from the signed session token. Fixed on My Cards, then on `upload-card-photo`, `save-card-name`, and `verify-card-ai` (which had "userId/cardId/side/file required" errors). Also hardened: if a request supplies a `userId` that doesn't match the token, server rejects it (prevents acting on another user's card). Prefer server-side fixes for cross-platform issues — no mobile release needed.
+- **Identity from session token (deployed pattern):** mobile app doesn't send `userId` in request bodies; server endpoints derive identity from the signed session token. Fixed on My Cards, then on `upload-card-photo`, `save-card-name`, and `verify-card-ai`. Hardened: if a request supplies a `userId` that doesn't match the token, server rejects it. Prefer server-side fixes for cross-platform issues — no mobile release needed.
+- **Card-photo upload field-name mismatch (deployed):** mobile app sends photo side as `photoSide`; web sends `side`. Server originally only read `side`, causing "userid, cardid, side and file required" errors on mobile. Fixed server-side to accept both names. Lesson: "required" errors listing all fields come from a single missing-field error message and may mask field-name mismatches, not truly missing data.
+- GitHub code search indexed 0 hits in the mobile repo even for known file content — verify mobile code by reading files directly, not via search.
+- Mobile repo's card screen only calls the photo upload endpoint; `save-card-name` and `verify-card-ai` are not invoked there.
 - Payment status pipeline fix (PAY-20261211-860744): checkout-close check could prematurely fail a payment; correction path verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history; list auto-refreshes.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
@@ -59,7 +62,4 @@
 - CashFree-disabled fallback not yet questioned by user.
 - KYC name-comparison edge cases (initials, transliteration, honorifics) unspecified.
 - Whether held payers complete card verification before the 12-hour deadline — and whether they'll expect the promised review-based refund — not yet observed.
-- Merchant expectations around "Merchant KYC Failed" payments (refund timeline, communication) not yet defined.
-- Other mobile endpoints may still assume body-supplied userId; not fully audited — user was asked to report any remaining "required" errors.
-- Mobile status-label patch in MOBILE_APP_STATUS_PATCH.md not yet applied/released — mobile will show "Processing" fallback for the new statuses until then.
-- "Name on Card" mostly empty for now (~400 saved cards, only one with name on file); fills in as users save cards with names in My Cards.
+- Merchant expectations around "Merchant …

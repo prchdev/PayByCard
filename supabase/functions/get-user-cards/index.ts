@@ -1,10 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { serveUser } from "../_shared/session.ts";
+import { serveUser, readSessionToken, SESSION_HEADER } from "../_shared/session.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, x-pbc-session",
 };
 
@@ -30,8 +30,16 @@ serveUser(async (req: Request) => {
   }
 
   try {
+    // Identity comes from the session token. The mobile app sends GET with only
+    // the session header, so the body often carries no userId at all; the web app
+    // sends POST with a body, but withSession has already replaced any supplied
+    // userId with the session's id, so trusting the body here is safe.
     const body = await req.json().catch(() => ({}));
-    const userId = body.userId;
+    let userId = body.userId;
+    if (!userId || typeof userId !== "string") {
+      const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+      if (session && session.kind === "user") userId = session.id;
+    }
 
     if (!userId || typeof userId !== "string") {
       return new Response(

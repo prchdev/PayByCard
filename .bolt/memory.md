@@ -33,7 +33,8 @@
 
 ## Decisions, constraints & rationale
 
-- **Push delivery now sends to all active devices per user (this turn):** root cause of missed notifications for some users (e.g. a user with 80+ token re-registrations and two active devices on different app versions) — old logic sent to only the newest-registered device, which could be a device that never displays it. Both senders (scheduled + Send Now) now deliver to every active device; dead-device cleanup and one in-app notification per user per campaign retained. Fix is server-side, applies without app update. Unverified until next real campaign send.
+- **Auto status-checker fix (this turn):** the per-minute background payment status checker was jammed — its pick-up list wrongly included ~95 card-review-pending payments (which its claiming rule rejects by design); they filled the entire 50-row batch every run, so genuinely pending payments (e.g. PAY-20261215-602247) were never verified. Fix: exclude card-review rows from the checker's pick-up list; redeployed. Unpaid orders are now auto-verified and closed out automatically.
+- PAY-20261215-602247 resolved: gateway confirmed order created but payment never attempted → auto-marked Failed ("customer did not complete the payment"); no refund needed. Gateway-verified via the fixed checker within a minute.
 - No automatic refunds (policy): failed card verification / rejected-expired KYC mark payments failed; refunds manual via Reports Refund button. Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
 - Manual Payout page filters server-side to Settlement In Progress (plus in-progress payouts needing attention); KYC-pending/in-review transactions excluded.
 - DB check constraints must include all settlement-pipeline statuses (PAY-20261210-548756 lesson). DB-level pagination, batch queries, index on transaction date.
@@ -45,6 +46,7 @@
 - Card-photo upload: mobile sends `photoSide`, web sends `side`; server accepts both.
 - Payment status pipeline fix: checkout-close check could prematurely fail a payment; correction verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history.
+- Push delivery sends to all active devices per user (fixed missed notifications; server-side, no app update needed). Dead-device cleanup and one in-app notification per user per campaign retained.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
 - Server transaction-history no longer collapses new statuses into "Processing"; Manual Payout filter extended accordingly.
 - Mobile repo is read-only for my token — cannot commit; patches must be handed off. GitHub code search returns 0 hits on that repo — read files directly. Mobile card screen only calls the photo-upload endpoint.
@@ -56,3 +58,4 @@
 - Manual Payout: confirm whether payouts in progress that need attention should remain listed or be filtered out.
 - Whether the mobile app's hard-coded status label list has been updated for "Admin Review Pending" / "Merchant KYC Review Pending" labels.
 - Refund button shows on Failed/Cancelled too — confirm admins are comfortable; may want it restricted later (e.g., hide on definitively non-charged failures).
+- Confirm the fixed status checker keeps unsticking pending payments on subsequent days (fix verified on PAY-20261215-602247 only).

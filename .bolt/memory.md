@@ -6,7 +6,7 @@
 - Bulk email campaign system: cron-driven batch processing with per-recipient status tracking (pending, sending, sent, failed).
 - Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; deletion cascades to campaign, delivery records, and in-app notifications.
 - Payment lifecycle includes merchant KYC verification (DigiLocker + CashFree DigiLocker methods, dynamic method chooser) with approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
-- Card verification hold flow: unverified-card payments held; holders get an action-required email (PayByCard app → My Cards → upload masked front/back photos) with a 12-hour deadline.
+- Card verification hold flow: unverified-card payments held; holders get an action-required email (PayByCard app → My Cards → upload masked front/back photos) with a 12-hour deadline. Admin approves cards via paginated Verify Cards page (~437 cards).
 - CashFree gateway bank verification via beneficiary name lookup; Razorpay also in use; some merchants on manual payout mode.
 - Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile); server-side changes reach web and mobile without app releases.
 - Backend uses edge functions with direct DB queries; scheduled work via cron ticks captured in migration files.
@@ -29,12 +29,12 @@
 - KYC review UX: secure doc links fetched per-document on modal open; method chooser uses selectable cards with "Recommended" badge.
 - User-facing pending statuses explicit: "Admin Review Pending" for cards; "Merchant KYC Review Pending" for submitted merchant KYC; beneficiary reopening submitted KYC sees a "KYC Submitted — awaiting admin review" confirmation screen.
 - Transaction statuses use distinct labels/colors/explanations on web; mobile falls back to "Processing" for unknown statuses unless its hard-coded label list is updated.
-- Verify Cards admin page paginated (~437 cards).
 
 ## Decisions, constraints & rationale
 
-- **Auto status-checker fix (this turn):** the per-minute background payment status checker was jammed — its pick-up list wrongly included ~95 card-review-pending payments (which its claiming rule rejects by design); they filled the entire 50-row batch every run, so genuinely pending payments (e.g. PAY-20261215-602247) were never verified. Fix: exclude card-review rows from the checker's pick-up list; redeployed. Unpaid orders are now auto-verified and closed out automatically.
-- PAY-20261215-602247 resolved: gateway confirmed order created but payment never attempted → auto-marked Failed ("customer did not complete the payment"); no refund needed. Gateway-verified via the fixed checker within a minute.
+- **Card-release fix (this turn):** approving a card marks its held payments "card approved" but leaves them in review-hold state, expecting the background checker to move them along — yet the checker's claiming rule rejected that state, so they never progressed. Fixed in three parts: (1) widened the checker's claim rule to accept card-review payments, (2) added a release path that re-verifies capture with the gateway before running the normal settlement flow (or marks failed if no capture), (3) widened the scheduler's pre-check to fire when approvals are waiting. All 19 held payments on 25 admin-approved cards were re-verified and are now Settlement Pending.
+- **Auto status-checker fix (prior turn):** the per-minute checker's pick-up list wrongly included ~95 card-review-pending payments (rejected by its claiming rule), filling the 50-row batch so genuinely pending payments were never verified. Fixed by excluding card-review rows — but note this exclusion interacted with the release gap above; the two fixes must stay consistent.
+- PAY-20261215-602247 resolved: gateway confirmed order created but payment never attempted → auto-marked Failed ("customer did not complete the payment"); no refund needed.
 - No automatic refunds (policy): failed card verification / rejected-expired KYC mark payments failed; refunds manual via Reports Refund button. Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
 - Manual Payout page filters server-side to Settlement In Progress (plus in-progress payouts needing attention); KYC-pending/in-review transactions excluded.
 - DB check constraints must include all settlement-pipeline statuses (PAY-20261210-548756 lesson). DB-level pagination, batch queries, index on transaction date.
@@ -50,6 +50,7 @@
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
 - Server transaction-history no longer collapses new statuses into "Processing"; Manual Payout filter extended accordingly.
 - Mobile repo is read-only for my token — cannot commit; patches must be handed off. GitHub code search returns 0 hits on that repo — read files directly. Mobile card screen only calls the photo-upload endpoint.
+- Editing edge functions: applied selection changes can silently revert — re-verify edits after redeploys.
 - `.bolt/prompt` holds standing design/tooling instructions — followed, not duplicated here.
 
 ## Open questions & assumptions
@@ -57,5 +58,4 @@
 - Whether multi-device push delivery works as expected — first proof comes with the next real campaign (couldn't send a test without notifying all users).
 - Manual Payout: confirm whether payouts in progress that need attention should remain listed or be filtered out.
 - Whether the mobile app's hard-coded status label list has been updated for "Admin Review Pending" / "Merchant KYC Review Pending" labels.
-- Refund button shows on Failed/Cancelled too — confirm admins are comfortable; may want it restricted later (e.g., hide on definitively non-charged failures).
-- Confirm the fixed status checker keeps unsticking pending payments on subsequent days (fix verified on PAY-20261215-602247 only).
+- Refund button shows o…

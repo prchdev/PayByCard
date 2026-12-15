@@ -67,7 +67,7 @@
     },
     "admin-gateway-refund": {
       "hasChanged": false,
-      "hash": "05ec3a33d9fb6ccd9194d402eaa82b08c183207eb4b194c13dc7890ce90e9d39aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "2d3beae2bad472dc9bb58a7be763aff7697101bb2c5ad91d1b1cb326191ac0fdaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-gateway-settlement": {
       "hasChanged": false,
@@ -151,7 +151,7 @@
     },
     "admin-process-manual-payout": {
       "hasChanged": false,
-      "hash": "f1864ccedbd8158b4e3a0bb9f90b3c7aee2da4416b65499d03bff5af28fe3c4daad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "6389438314a632fa7de49018c2325c7554290976bc3f2ddceb2b00ba1ec87823aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-recheck-transaction": {
       "hasChanged": false,
@@ -243,7 +243,7 @@
     },
     "admin-verify-card": {
       "hasChanged": false,
-      "hash": "3259223ad5d62d904d1a3130cd8882d5951fda3c65af81bbe6659b71d2f88511aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "0d5f51f7df6d277dff2b62f4ab4c190d40994029547014895c3fc375300cf085aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-verify-login-otp": {
       "hasChanged": false,
@@ -660,10 +660,6 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
-    },
-    "recover-card-details": {
-      "hasChanged": false,
-      "hash": "65400da4c3c55a077a7f1792845f5f4a9a41dd3f4b089a53ffaa9389b2367999aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     }
   }
 }

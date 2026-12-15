@@ -244,6 +244,7 @@ export default function ManualPayout() {
   const [payoutRef, setPayoutRef] = useState('');
   const [payoutAmount, setPayoutAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
+  const [refundId, setRefundId] = useState('');
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -290,11 +291,13 @@ export default function ManualPayout() {
   };
 
   const openModal = (payout: PayoutRecord, action: 'confirm' | 'refund') => {
+    // refund fields reset below via setRefundReason / setRefundId
     setModal({ open: true, payout, action });
     setPayoutDate(new Date().toISOString().split('T')[0]);
     setPayoutRef('');
     setPayoutAmount(String(payout.net_amount || payout.amount));
     setRefundReason('');
+    setRefundId('');
     setModalError('');
     setModalSuccess('');
   };
@@ -341,6 +344,10 @@ export default function ManualPayout() {
       setModalError('All fields are required for confirmation');
       return;
     }
+    if (modal.action === 'refund' && !refundId.trim()) {
+      setModalError('Refund ID is required');
+      return;
+    }
     setProcessing(true);
     setModalError('');
     try {
@@ -359,6 +366,7 @@ export default function ManualPayout() {
             payout_reference_number: payoutRef,
             payout_confirmed_amount: payoutAmount,
             refund_reason: refundReason,
+            refund_id: modal.action === 'refund' ? refundId.trim() : undefined,
           }),
         }
       );
@@ -912,15 +920,31 @@ export default function ManualPayout() {
                   </div>
                 </div>
               ) : (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Refund Reason</label>
-                  <textarea
-                    value={refundReason}
-                    onChange={e => setRefundReason(e.target.value)}
-                    rows={3}
-                    placeholder="Optional reason for refund..."
-                    className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-red-400 focus:ring-2 focus:ring-red-100 outline-none transition-all text-sm resize-none"
-                  />
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Refund ID <span className="text-red-500">*</span></label>
+                    <input
+                      type="text"
+                      value={refundId}
+                      onChange={e => { setRefundId(e.target.value); setModalError(''); }}
+                      placeholder="Enter the refund ID from the payment gateway"
+                      className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-mono text-sm focus:border-red-400 focus:ring-2 focus:ring-red-100 outline-none transition-all"
+                    />
+                    <p className="text-xs text-gray-400 mt-1.5">Paste the refund ID after initiating the refund in the gateway dashboard.</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Refund Reason</label>
+                    <textarea
+                      value={refundReason}
+                      onChange={e => setRefundReason(e.target.value)}
+                      rows={3}
+                      placeholder="Optional reason for refund..."
+                      className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-red-400 focus:ring-2 focus:ring-red-100 outline-none transition-all text-sm resize-none"
+                    />
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                    <p className="text-xs text-amber-700 font-medium">The refund must be initiated manually in the gateway dashboard. Submitting this form only records it here — the payout will be marked as Refunded. This cannot be undone.</p>
+                  </div>
                 </div>
               )}
 
@@ -948,7 +972,7 @@ export default function ManualPayout() {
                 ) : modal.action === 'confirm' ? (
                   <><CheckCircle className="w-4 h-4" />Confirm Payout</>
                 ) : (
-                  <><XCircle className="w-4 h-4" />Process Refund</>
+                  <><XCircle className="w-4 h-4" />Mark as Refunded</>
                 )}
               </button>
             </div>

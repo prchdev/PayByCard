@@ -1,7 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { decryptGateway, getGatewayEncryptionKey } from "../_shared/gatewayCredentials.ts";
-
 import { serveAdmin } from "../_shared/session.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,199 +11,6 @@ const SUPABASE_URL = () => Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = () => Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-// ─── Settlement status set ────────────────────────────────────────────────────
-// When gateway_settlement_status is one of these, money has moved to merchant
-// wallet — a balance check is required before refunding.
-const SETTLED_STATUSES = new Set(["settled", "paid", "captured"]);
-
-// ─── Gateway balance checker ──────────────────────────────────────────────────
-
-async function checkGatewayBalance(
-  gateway: any,
-  isTest: boolean,
-  requiredAmount: number,
-): Promise<{ canProcess: boolean; balance: number | null; error?: string }> {
-  const name = (gateway.gateway_name ?? "").toLowerCase();
-  try {
-    if (name === "razorpay") {
-      const keyId = isTest ? gateway.test_api_key : gateway.production_api_key;
-      const keySecret = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-      if (!keyId || !keySecret) return { canProcess: true, balance: null };
-      const auth = btoa(`${keyId}:${keySecret}`);
-      const res = await fetch("https://api.razorpay.com/v1/balance", {
-        headers: { Authorization: `Basic ${auth}` },
-      });
-      if (!res.ok) return { canProcess: true, balance: null, error: `HTTP ${res.status}` };
-      const data = await res.json();
-      const balance = (data.balance ?? 0) / 100;
-      if (balance < requiredAmount) return { canProcess: false, balance };
-      return { canProcess: true, balance };
-    }
-    if (name === "cashfree") {
-      const clientId = isTest ? gateway.test_api_key : gateway.production_api_key;
-      const clientSecret = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-      if (!clientId || !clientSecret) return { canProcess: true, balance: null };
-      const base = isTest ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
-      const res = await fetch(`${base}/api/v1/merchant/wallet/balance`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ appId: clientId, secretKey: clientSecret }),
-      });
-      if (!res.ok) return { canProcess: true, balance: null, error: `HTTP ${res.status}` };
-      const data = await res.json();
-      const balance = parseFloat(String(data.data?.balance ?? data.balance ?? "0"));
-      if (balance < requiredAmount) return { canProcess: false, balance };
-      return { canProcess: true, balance };
-    }
-  } catch (e: any) {
-    return { canProcess: true, balance: null, error: e?.message };
-  }
-  return { canProcess: true, balance: null };
-}
-
-// ─── Gateway refund callers ───────────────────────────────────────────────────
-
-async function refundRazorPay(
-  payment: any,
-  gateway: any,
-  isTest: boolean,
-): Promise<{ success: boolean; refund_id: string | null; gateway_response: any }> {
-  const keyId = isTest ? gateway.test_api_key : gateway.production_api_key;
-  const keySecret = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-  const auth = btoa(`${keyId}:${keySecret}`);
-  const base = "https://api.razorpay.com/v1";
-  let txnId = payment.gateway_transaction_id;
-
-  if (!txnId) {
-    return { success: false, refund_id: null, gateway_response: { error: "No gateway_transaction_id — Razorpay refund requires a captured payment ID (pay_xxx)" } };
-  }
-
-  // Resolve Order ID (order_xxx) → captured Payment ID (pay_xxx)
-  if (txnId.startsWith("order_")) {
-    const ordPmtRes = await fetch(`${base}/orders/${txnId}/payments`, {
-      headers: { Authorization: `Basic ${auth}` },
-    });
-    const ordPmtData = await ordPmtRes.json();
-    const payments: any[] = ordPmtData.items || [];
-    const captured = payments.find((p: any) => p.status === "captured");
-    if (!captured) {
-      return {
-        success: false,
-        refund_id: null,
-        gateway_response: { error: `No captured payment found for Razorpay order ${txnId}. Cannot refund.`, order_payments: ordPmtData },
-      };
-    }
-    txnId = captured.id;
-  }
-
-  const res = await fetch(`${base}/payments/${txnId}/refund`, {
-    method: "POST",
-    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ amount: Math.round(parseFloat(String(payment.amount)) * 100), speed: "optimum" }),
-  });
-  const data = await res.json();
-  const success = res.ok && data.id != null && data.entity === "refund";
-  return { success, refund_id: data.id ?? null, gateway_response: data };
-}
-
-async function refundCashFree(
-  payment: any,
-  gateway: any,
-  isTest: boolean,
-): Promise<{ success: boolean; refund_id: string | null; gateway_response: any }> {
-  const base = isTest ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg";
-  const clientId = isTest ? gateway.test_api_key : gateway.production_api_key;
-  const clientSecret = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-  const refundId = `RFND-${payment.payment_reference}`;
-
-  const body: Record<string, any> = {
-    refund_id: refundId,
-    refund_amount: parseFloat(String(payment.amount)),
-    refund_note: "Refunded by admin",
-  };
-  if (payment.gateway_transaction_id) {
-    body.cf_payment_id = payment.gateway_transaction_id;
-  }
-
-  const res = await fetch(`${base}/orders/${payment.payment_reference}/refunds`, {
-    method: "POST",
-    headers: {
-      "x-client-id": clientId,
-      "x-client-secret": clientSecret,
-      "x-api-version": "2023-08-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  const validStatuses = ["SUCCESS", "PENDING", "ONHOLD"];
-  const success = res.ok && validStatuses.includes(data.refund_status);
-  return { success, refund_id: data.cf_refund_id ?? (success ? refundId : null), gateway_response: data };
-}
-
-async function refundPayU(
-  payment: any,
-  gateway: any,
-  isTest: boolean,
-): Promise<{ success: boolean; refund_id: string | null; gateway_response: any }> {
-  const base = isTest ? "https://test.payu.in" : "https://info.payu.in";
-  const merchantKey = isTest ? gateway.test_api_key : gateway.production_api_key;
-  const salt = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-  const txnId = payment.gateway_transaction_id;
-  if (!txnId) {
-    return { success: false, refund_id: null, gateway_response: { error: "No gateway_transaction_id — PayU refund requires mihpayid" } };
-  }
-  const command = "cancel_refund_transaction";
-  const hashInput = `${merchantKey}|${command}|${txnId}|${parseFloat(String(payment.amount)).toFixed(2)}|${salt}`;
-  const hashBuf = await crypto.subtle.digest("SHA-512", new TextEncoder().encode(hashInput));
-  const hash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
-  const res = await fetch(`${base}/merchant/postservice.php?form=2`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ key: merchantKey, command, var1: txnId, var2: parseFloat(String(payment.amount)).toFixed(2), hash }).toString(),
-  });
-  const data = await res.json();
-  return { success: data.status === 1 || data.msg?.toLowerCase().includes("success"), refund_id: data.refund_id ?? null, gateway_response: data };
-}
-
-async function refundEaseBuzz(
-  payment: any,
-  gateway: any,
-  isTest: boolean,
-): Promise<{ success: boolean; refund_id: string | null; gateway_response: any }> {
-  const base = isTest ? "https://testdashboard.easebuzz.in" : "https://dashboard.easebuzz.in";
-  const merchantKey = isTest ? gateway.test_api_key : gateway.production_api_key;
-  const salt = isTest ? gateway.test_api_secret : gateway.production_api_secret;
-  const txnId = payment.gateway_transaction_id || payment.payment_reference;
-  const hashInput = `${merchantKey}|${txnId}|${parseFloat(String(payment.amount)).toFixed(2)}|${salt}`;
-  const hashBuf = await crypto.subtle.digest("SHA-512", new TextEncoder().encode(hashInput));
-  const hash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
-  const res = await fetch(`${base}/transaction/v1/initiate_refund`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key: merchantKey, txnid: txnId, amount: parseFloat(String(payment.amount)).toFixed(2), hash }),
-  });
-  const data = await res.json();
-  return { success: data.status === "success" || data.status === 1, refund_id: data.data?.refund_id ?? null, gateway_response: data };
-}
-
-async function callGatewayRefundApi(
-  payment: any,
-  gateway: any,
-): Promise<{ success: boolean; skipped?: boolean; refund_id: string | null; gateway_response: any }> {
-  const isTest = payment.gateway_environment === "test";
-  const gatewayName = (gateway.gateway_name ?? "").toLowerCase();
-
-  switch (gatewayName) {
-    case "razorpay": return refundRazorPay(payment, gateway, isTest);
-    case "cashfree":  return refundCashFree(payment, gateway, isTest);
-    case "payu":      return refundPayU(payment, gateway, isTest);
-    case "easebuzz":  return refundEaseBuzz(payment, gateway, isTest);
-    default:
-      // Unsupported gateway — allow DB-only refund
-      return { success: true, skipped: true, refund_id: null, gateway_response: { note: `Gateway ${gateway.gateway_name} does not support API refunds. DB-only update.` } };
-  }
-}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -317,6 +122,7 @@ serveAdmin(async (req: Request) => {
       payout_reference_number,
       payout_confirmed_amount,
       refund_reason,
+      refund_id,
       is_payment_record,
     } = await req.json();
 
@@ -516,54 +322,18 @@ serveAdmin(async (req: Request) => {
     }
 
     if (action === "refund") {
+      // Manual refund: the admin initiates the refund in the gateway dashboard
+      // and enters the refund ID here. No gateway API is called.
       const reason = refund_reason || "Refunded by admin";
-      const rawGateway = payment.payment_gateway_settings;
-      const refundAmount = parseFloat(String(payment.amount));
-      const isTest = payment.gateway_environment === "test";
+      const gatewayRefundId = (refund_id ?? "").trim();
 
-      const encryptionKey = await getGatewayEncryptionKey(supabase);
-      const gateway = await decryptGateway(rawGateway, encryptionKey);
-
-      // Balance check: only required when payment has already been settled at the gateway
-      if (gateway && SETTLED_STATUSES.has(payment.gateway_settlement_status)) {
-        const balanceCheck = await checkGatewayBalance(gateway, isTest, refundAmount);
-        if (!balanceCheck.canProcess) {
-          return new Response(
-            JSON.stringify({
-              error: `Insufficient balance in ${gateway.gateway_name} ${isTest ? "test" : "production"} account. Available: ${fmt(balanceCheck.balance!)}, Required: ${fmt(refundAmount)}. Top up your ${gateway.gateway_name} refund wallet before processing.`,
-              insufficient_balance: true,
-              available_balance: balanceCheck.balance,
-              required_amount: refundAmount,
-            }),
-            { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-          );
-        }
+      if (!gatewayRefundId) {
+        return new Response(
+          JSON.stringify({ error: "Refund ID is required. Enter the refund ID from the payment gateway." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
 
-      // Call gateway refund API first — only update DB if it succeeds
-      let gatewayRefundResult: { success: boolean; skipped?: boolean; refund_id: string | null; gateway_response: any };
-      if (gateway) {
-        gatewayRefundResult = await callGatewayRefundApi(payment, gateway);
-        if (!gatewayRefundResult.success) {
-          await supabase.from("payment_logs").insert({
-            payment_id: payment.id,
-            status: "refund_failed",
-            message: `Manual payout refund failed at gateway (${gateway.gateway_name}): ${JSON.stringify(gatewayRefundResult.gateway_response)}`,
-            metadata: { admin_id: adminId, refund_reason: reason, gateway_response: gatewayRefundResult.gateway_response },
-          });
-          return new Response(
-            JSON.stringify({
-              error: `Gateway refund failed: ${gatewayRefundResult.gateway_response?.error ?? JSON.stringify(gatewayRefundResult.gateway_response)}`,
-              gateway_response: gatewayRefundResult.gateway_response,
-            }),
-            { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-          );
-        }
-      } else {
-        gatewayRefundResult = { success: true, skipped: true, refund_id: null, gateway_response: { note: "No gateway record. DB-only refund." } };
-      }
-
-      // Gateway confirmed (or skipped for unsupported) — update DB
       if (existingPayoutId) {
         await supabase
           .from("payouts")
@@ -572,8 +342,7 @@ serveAdmin(async (req: Request) => {
             refund_reason: reason,
             refunded_by: adminId,
             refunded_at: new Date().toISOString(),
-            gateway_transaction_id: gatewayRefundResult.refund_id,
-            gateway_response: gatewayRefundResult.gateway_response,
+            gateway_transaction_id: gatewayRefundId,
             updated_at: new Date().toISOString(),
           })
           .eq("id", existingPayoutId);
@@ -587,8 +356,8 @@ serveAdmin(async (req: Request) => {
       await supabase.from("payment_logs").insert({
         payment_id: payment.id,
         status: "refunded",
-        message: `Payout refunded by admin${gatewayRefundResult.skipped ? " (DB-only, gateway not supported)" : ` via ${gateway?.gateway_name}. Refund ID: ${gatewayRefundResult.refund_id ?? "N/A"}`}. Reason: ${reason}`,
-        metadata: { admin_id: adminId, refund_reason: reason, refund_id: gatewayRefundResult.refund_id, gateway_response: gatewayRefundResult.gateway_response },
+        message: `Payout refunded by admin (manual). Refund ID: ${gatewayRefundId}. Reason: ${reason}`,
+        metadata: { admin_id: adminId, refund_reason: reason, refund_id: gatewayRefundId, refund_type: "manual" },
       });
 
       EdgeRuntime.waitUntil((async () => {

@@ -1237,26 +1237,33 @@ export default function AdminReports() {
     }
   };
 
-  // Refund modal state (gateway refund — no parameters from admin)
+  // Refund modal state (manual refund — admin enters the gateway refund ID)
   const [refundModal, setRefundModal] = useState<TxRecord | null>(null);
   const [refundProcessing, setRefundProcessing] = useState(false);
   const [refundError, setRefundError] = useState('');
   const [refundSuccess, setRefundSuccess] = useState('');
+  const [refundId, setRefundId] = useState('');
 
   const openRefundModal = (record: TxRecord) => {
     setRefundModal(record);
+    setRefundId('');
     setRefundError('');
     setRefundSuccess('');
   };
 
   const closeRefundModal = () => {
     setRefundModal(null);
+    setRefundId('');
     setRefundError('');
     setRefundSuccess('');
   };
 
   const handleGatewayRefund = async () => {
     if (!refundModal) return;
+    if (!refundId.trim()) {
+      setRefundError('Refund ID is required');
+      return;
+    }
     setRefundProcessing(true);
     setRefundError('');
     try {
@@ -1265,12 +1272,12 @@ export default function AdminReports() {
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ adminId, paymentId: refundModal.id }),
+          body: JSON.stringify({ adminId, paymentId: refundModal.id, refundId: refundId.trim() }),
         }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Refund failed');
-      setRefundSuccess(data.message || 'Refund initiated successfully');
+      setRefundSuccess(data.message || 'Refund recorded successfully');
       setTimeout(() => { closeRefundModal(); fetchRecords(page, pageSize); }, 2000);
     } catch (err) {
       setRefundError(err instanceof Error ? err.message : 'Refund failed');
@@ -1901,8 +1908,8 @@ export default function AdminReports() {
                   <RotateCcw className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold text-white">Initiate Refund</h2>
-                  <p className="text-white/70 text-xs mt-0.5">Via {refundModal.gateway_name || 'payment gateway'}</p>
+                  <h2 className="text-xl font-bold text-white">Mark as Refunded</h2>
+                  <p className="text-white/70 text-xs mt-0.5">Manual refund via {refundModal.gateway_name || 'payment gateway'}</p>
                 </div>
               </div>
               <button onClick={closeRefundModal} className="p-2 text-white/80 hover:text-white hover:bg-white/20 rounded-lg transition-colors">
@@ -1948,8 +1955,20 @@ export default function AdminReports() {
                 <p className="text-xs text-gray-400 pt-1">Only the base amount is refunded. Platform charges and GST are non-refundable.</p>
               </div>
 
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Refund ID <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  value={refundId}
+                  onChange={(e) => { setRefundId(e.target.value); setRefundError(''); }}
+                  placeholder="Enter the refund ID from the payment gateway"
+                  className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl font-mono text-sm focus:border-red-400 focus:ring-2 focus:ring-red-100 outline-none transition-all"
+                />
+                <p className="text-xs text-gray-400 mt-1.5">Paste the refund ID after initiating the refund in the {refundModal.gateway_name || 'gateway'} dashboard.</p>
+              </div>
+
               <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-                <p className="text-xs text-amber-700 font-medium">This will immediately call the {refundModal.gateway_name || 'gateway'} API to process the refund. This action cannot be undone.</p>
+                <p className="text-xs text-amber-700 font-medium">The refund must be initiated manually in the {refundModal.gateway_name || 'gateway'} dashboard. Submitting this form only records it here — the transaction will be marked as Refunded. This cannot be undone.</p>
               </div>
             </div>
 
@@ -1966,7 +1985,7 @@ export default function AdminReports() {
                 disabled={refundProcessing || !!refundSuccess}
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-red-500 to-red-600 disabled:opacity-50 transition-opacity"
               >
-                {refundProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <><RotateCcw className="w-4 h-4" />Confirm Refund</>}
+                {refundProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <><RotateCcw className="w-4 h-4" />Mark as Refunded</>}
               </button>
             </div>
           </div>

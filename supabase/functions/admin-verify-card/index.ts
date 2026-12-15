@@ -278,24 +278,6 @@ async function refundPayments(supabase: any, paymentIds: string[], reason: strin
       metadata: { reason, refunded_by: "card_verification_system" },
     });
 
-    // Trigger actual refund via gateway
-    try {
-      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/admin-gateway-refund`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${serviceKey}`,
-        },
-        body: JSON.stringify({
-          paymentId: payment.id,
-          reason,
-        }),
-      });
-    } catch (e) {
-      console.error(`Refund failed for payment ${payment.id}:`, e);
-    }
-
     // Send email notification
     try {
       const { data: user } = await supabase

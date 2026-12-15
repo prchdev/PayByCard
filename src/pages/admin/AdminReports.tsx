@@ -1685,7 +1685,7 @@ export default function AdminReports() {
                                 Payout
                               </button>
                             )}
-                            {ds !== 'completed' && ds !== 'refunded' && ds !== 'failed' && ds !== 'cancelled' && (
+                            {ds !== 'completed' && ds !== 'refunded' && (
                               <button
                                 onClick={() => openRefundModal(r)}
                                 className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors whitespace-nowrap"

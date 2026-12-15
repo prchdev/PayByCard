@@ -43,7 +43,8 @@ serveUser(async (req: Request) => {
       );
     }
     const cardId = formData.get("cardId") as string;
-    const side = formData.get("side") as string;
+    // The mobile app sends the side as "photoSide"; the web app sends "side"
+    const side = ((formData.get("side") ?? formData.get("photoSide")) as string | null) || "";
     const file = formData.get("file") as File | null;
     const extractedName = formData.get("extractedName") as string | null;
     const extractedLastFour = formData.get("extractedLastFour") as string | null;

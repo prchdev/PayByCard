@@ -250,17 +250,31 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Update payment record with card details
-    await supabase.from("payments").update({
+    // Gateways like Razorpay send card type as "credit"/"debit" rather than a
+    // network name — lowercase both vocabularies for the check constraint.
+    const cardTypeRaw = (card.card_type || "").trim().toLowerCase();
+    const cardTypeNormalized = cardTypeRaw || null;
+
+    // Update payment record with card details. A failed update must not pass
+    // silently — card_last_four on the payment drives the card-verification
+    // gate (PAY-20261215-652693 bypass).
+    const { error: paymentCardUpdateError } = await supabase.from("payments").update({
       card_last_four: card.card_last_four,
       card_network: card.card_network,
       card_bank_name: card.bank_name,
       card_id: card.card_id,
       card_auth_code: card.auth_code,
       card_name_on_card: card.name_on_card,
-      card_type: card.card_type || undefined,
+      card_type: cardTypeNormalized || undefined,
       updated_at: new Date().toISOString(),
     }).eq("id", paymentId);
+    if (paymentCardUpdateError) {
+      console.error("save-card-details payment update failed:", paymentCardUpdateError);
+      return new Response(
+        JSON.stringify({ error: "Failed to save card details on payment", details: paymentCardUpdateError.message }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     // Create or update user_cards entry (unique per user + last 4)
     if (card.card_last_four) {
@@ -275,7 +289,7 @@ Deno.serve(async (req: Request) => {
         // Update existing card with any new gateway info
         await supabase.from("user_cards").update({
           card_network: card.card_network ?? undefined,
-          card_type: card.card_type ?? undefined,
+          card_type: cardTypeNormalized ?? undefined,
           bank_name: card.bank_name ?? undefined,
           card_id: card.card_id ?? undefined,
           auth_code: card.auth_code ?? undefined,
@@ -287,7 +301,7 @@ Deno.serve(async (req: Request) => {
           user_id: userId,
           card_last_four: card.card_last_four,
           card_network: card.card_network,
-          card_type: card.card_type,
+          card_type: cardTypeNormalized,
           bank_name: card.bank_name,
           card_id: card.card_id,
           auth_code: card.auth_code,

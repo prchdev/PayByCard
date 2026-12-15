@@ -531,7 +531,7 @@
     },
     "save-card-details": {
       "hasChanged": false,
-      "hash": "e84300bb6455526d289628a30298cc4ab205f9c3f585164ac786dd0f06f070b9aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "61df64ce27094bce70b8c209fc21e9adf04ba17527441b5c72ed935e58671aa4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "save-card-name": {
       "hasChanged": false,
@@ -660,6 +660,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "remediate-card-hold-emails": {
+      "hasChanged": false,
+      "hash": "80da18f38e285d2fe72dcc1a468d7970651abdbf7ca6a11b9cfc2c283eced658"
     }
   }
 }

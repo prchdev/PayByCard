@@ -151,7 +151,13 @@ async function sendCardVerificationEmail(
       `Action Required: Verify Your Card – Ref: ${payment.payment_reference}`,
       `<p>Dear ${user.first_name} ${user.last_name},</p>
        <p>Your payment of <strong>${formatCurrency(payment.amount)}</strong> is on hold pending credit card verification.</p>
-       <p>Please upload your card photos from the <strong>My Cards</strong> section in your dashboard.</p>
+       <p><strong>Steps to verify your card:</strong></p>
+       <ol>
+         <li>Open the <strong>PayByCard app</strong>.</li>
+         <li>Go to <strong>Application → More → My Cards</strong>.</li>
+         <li>Upload the front and back photos of the card used for this payment (last 4 digits and name visible, all other digits masked).</li>
+         <li>Tap <strong>Verify</strong> to submit your card for review.</li>
+       </ol>
        <p><strong>Deadline:</strong> ${deadlineStr}</p>
        <p style="color:#d97706;font-weight:600;">If card verification is not completed within 12 hours, the payment will be refunded.</p>`,
       "Verify Card Now",

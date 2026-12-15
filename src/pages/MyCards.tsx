@@ -110,7 +110,13 @@ export default function MyCards() {
         body: JSON.stringify({ userId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to fetch cards');
+      if (!res.ok) {
+        if (res.status === 401 || data.code === 'SESSION_INVALID') {
+          navigate('/login', { replace: true });
+          return;
+        }
+        throw new Error(data.error || 'Failed to fetch cards');
+      }
       setCards(data.cards || []);
     } catch (err: any) {
       setError(err.message || 'Failed to load cards');
@@ -159,7 +165,13 @@ export default function MyCards() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      if (!res.ok) {
+        if (res.status === 401 || data.code === 'SESSION_INVALID') {
+          navigate('/login', { replace: true });
+          return;
+        }
+        throw new Error(data.error || 'Upload failed');
+      }
 
       setSuccess(`${uploadSide === 'front' ? 'Front' : 'Back'} photo uploaded successfully`);
       setSelectedCard(null);
@@ -186,7 +198,13 @@ export default function MyCards() {
         body: JSON.stringify({ userId, cardId: card.id }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Verification failed');
+      if (!res.ok) {
+        if (res.status === 401 || data.code === 'SESSION_INVALID') {
+          navigate('/login', { replace: true });
+          return;
+        }
+        throw new Error(data.error || 'Verification failed');
+      }
 
       setSuccess('Card submitted for admin review. You will be notified once it is reviewed.');
       await fetchCards();

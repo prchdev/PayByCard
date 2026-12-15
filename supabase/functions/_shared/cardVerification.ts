@@ -53,22 +53,15 @@ async function refundPaymentForCardVerification(
   reason: string,
 ) {
   const now = new Date().toISOString();
-  await supabase.from("payments").update({
-    status: "refunded",
-    failure_reason: reason,
-    card_verification_status: "rejected",
-    updated_at: now,
-  }).eq("id", payment.id);
 
-  await supabase.from("payment_logs").insert({
-    payment_id: payment.id,
-    status: "refunded",
-    message: `Payment refunded: ${reason}`,
-    metadata: { reason, source: "card_verification_check" },
-  });
-
+  // Call the gateway refund FIRST, while the payment is still in a refundable
+  // status — admin-gateway-refund rejects payments already marked refunded,
+  // and it performs the full bookkeeping (status, refund record, payout row,
+  // audit log, customer emails) when it succeeds.
+  let refundOk = false;
+  let refundError: string | null = null;
   try {
-    await fetch(`${SUPABASE_URL()}/functions/v1/admin-gateway-refund`, {
+    const res = await fetch(`${SUPABASE_URL()}/functions/v1/admin-gateway-refund`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -76,8 +69,40 @@ async function refundPaymentForCardVerification(
       },
       body: JSON.stringify({ paymentId: payment.id, reason }),
     });
-  } catch (e) {
-    console.error("Gateway refund failed:", e);
+    const data = await res.json().catch(() => ({}));
+    refundOk = res.ok && data?.success === true;
+    if (!refundOk) refundError = data?.error ?? `HTTP ${res.status}`;
+  } catch (e: any) {
+    refundError = e?.message;
+  }
+
+  if (refundOk) {
+    await supabase.from("payments").update({
+      failure_reason: reason,
+      card_verification_status: "rejected",
+      updated_at: now,
+    }).eq("id", payment.id);
+
+    await supabase.from("payment_logs").insert({
+      payment_id: payment.id,
+      status: "refunded",
+      message: `Payment refunded by card verification check: ${reason}`,
+      metadata: { reason, source: "card_verification_check" },
+    });
+  } else {
+    // Gateway refund did not go through (e.g. insufficient balance) — leave the
+    // payment in its current status so it can be retried, and surface the reason.
+    await supabase.from("payments").update({
+      card_verification_status: "rejected",
+      updated_at: now,
+    }).eq("id", payment.id);
+
+    await supabase.from("payment_logs").insert({
+      payment_id: payment.id,
+      status: "refund_failed",
+      message: `Card verification refund failed: ${refundError ?? "unknown error"}. Reason: ${reason}`,
+      metadata: { reason, source: "card_verification_check", refund_error: refundError },
+    });
   }
 
   EdgeRuntime.waitUntil(

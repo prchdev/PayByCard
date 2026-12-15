@@ -401,22 +401,26 @@ serveAdmin(async (req: Request) => {
   try {
     const { adminId, paymentId } = await req.json();
 
-    if (!adminId || !paymentId) {
+    if (!paymentId) {
       return new Response(
-        JSON.stringify({ error: "adminId and paymentId are required" }),
+        JSON.stringify({ error: "paymentId is required" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
     const supabase = createClient(SUPABASE_URL(), SERVICE_ROLE_KEY());
 
-    const { data: admin } = await supabase
-      .from("admin_users")
-      .select("id, full_name")
-      .eq("id", adminId)
-      .maybeSingle();
-
-    if (!admin) {
+    // Internal (service-key) callers — e.g. the card verification gate — may
+    // refund without an admin session; the refund is attributed to "System".
+    let admin: { id: string; full_name: string } | null = null;
+    if (adminId) {
+      const { data: adminRow } = await supabase
+        .from("admin_users")
+        .select("id, full_name")
+        .eq("id", adminId)
+        .maybeSingle();
+      admin = adminRow ?? null;
+    } else if (!isInternalCall(req)) {
       return new Response(
         JSON.stringify({ error: "Unauthorized" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -507,7 +511,7 @@ serveAdmin(async (req: Request) => {
         // Log failed refund attempt
         await supabase.from("refund_transactions").insert({
           payment_id: paymentId,
-          admin_id: adminId,
+          admin_id: adminId ?? null,
           gateway_id: payment.payment_gateway_id,
           gateway_name: gateway.gateway_name,
           refund_reference: `${refundRef}-FAIL-${Date.now()}`,
@@ -617,7 +621,7 @@ serveAdmin(async (req: Request) => {
     await supabase.from("refund_transactions").insert({
       payment_id: paymentId,
       payout_id: payoutId,
-      admin_id: adminId,
+      admin_id: adminId ?? null,
       gateway_id: payment.payment_gateway_id,
       gateway_name: gateway.gateway_name,
       refund_reference: refundRef,
@@ -638,8 +642,8 @@ serveAdmin(async (req: Request) => {
       status: "refunded",
       message: `Admin initiated ${refundType === "db_only" ? "DB-only" : "gateway"} refund via ${gateway.gateway_name} (payout_mode: ${payoutMode}). Refund ID: ${refundResult.refund_id ?? "N/A"}. Amount: ${fmt(payment.amount)}.`,
       metadata: {
-        admin_id: adminId,
-        admin_name: admin.full_name,
+        admin_id: adminId ?? null,
+        admin_name: admin?.full_name ?? "System (card verification)",
         gateway: gateway.gateway_name,
         payout_mode: payoutMode,
         refund_id: refundResult.refund_id,

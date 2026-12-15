@@ -83,7 +83,7 @@
     },
     "admin-get-cards": {
       "hasChanged": false,
-      "hash": "8d4a14dbc04a330f77f33b6f4fc736da0c274bf78e4ae178db9198dac40d3b4daad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "2772bdf289360c7f5c84b2b2ba265de79ab334ac20eb6b98124e6732be644d2caad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-get-coupons": {
       "hasChanged": false,
@@ -531,7 +531,7 @@
     },
     "save-card-details": {
       "hasChanged": false,
-      "hash": "61df64ce27094bce70b8c209fc21e9adf04ba17527441b5c72ed935e58671aa4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "51dd03ea327cbeebdb166f5fdc348409fe1cf8f645308e6ea9b34829b5dfd7eaaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "save-card-name": {
       "hasChanged": false,
@@ -660,10 +660,6 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
-    },
-    "remediate-card-hold-emails": {
-      "hasChanged": false,
-      "hash": "80da18f38e285d2fe72dcc1a468d7970651abdbf7ca6a11b9cfc2c283eced658"
     }
   }
 }

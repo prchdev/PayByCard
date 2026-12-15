@@ -45,9 +45,12 @@ function extractCardDetails(gatewayName: string | undefined, gatewayResponse: an
   if (!gatewayResponse) return details;
   const gw = gatewayName?.toLowerCase();
 
-  // Razorpay: payment object has card entity
+  // Razorpay: payment object has card entity.
+  // Webhook payloads carry the payment entity at payload.payment.entity instead.
   if (gw === "razorpay") {
-    const card = gatewayResponse?.payment?.card ?? gatewayResponse?.card;
+    const paymentEntity = gatewayResponse?.payment ??
+      gatewayResponse?.payload?.payment?.entity ?? null;
+    const card = paymentEntity?.card ?? gatewayResponse?.card;
     if (card) {
       details.card_last_four = card.last4 ?? null;
       details.card_network = card.network ?? card.card_network ?? null;
@@ -56,10 +59,10 @@ function extractCardDetails(gatewayName: string | undefined, gatewayResponse: an
       details.card_id = card.id ?? null;
     }
     // Auth code might be in payment object
-    const authCode = gatewayResponse?.payment?.auth_code ?? gatewayResponse?.auth_code;
+    const authCode = paymentEntity?.auth_code ?? gatewayResponse?.auth_code;
     if (authCode) details.auth_code = String(authCode);
     // Name on card
-    const name = gatewayResponse?.payment?.name_on_card ?? gatewayResponse?.name_on_card;
+    const name = paymentEntity?.name_on_card ?? gatewayResponse?.name_on_card;
     if (name) details.name_on_card = name;
   }
 
@@ -231,6 +234,7 @@ Deno.serve(async (req: Request) => {
       const razorpayPaymentId =
         gatewayResponse?.razorpay_payment_id ??
         gatewayResponse?.payment?.id ??
+        gatewayResponse?.payload?.payment?.entity?.id ??
         (typeof gatewayResponse === "object" && gatewayResponse?.id?.startsWith("pay_") ? gatewayResponse.id : null);
       if (razorpayPaymentId) {
         try {

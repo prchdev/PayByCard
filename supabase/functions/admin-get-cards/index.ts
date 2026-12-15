@@ -28,6 +28,19 @@ serveAdmin(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    // Resolve search to matching user ids FIRST so search filters before
+    // pagination — otherwise search only sees the current page's rows.
+    let searchUserIds: string[] | null = null;
+    if (search && search.trim()) {
+      const q = search.trim();
+      const { data: matchedUsers } = await supabase
+        .from("users")
+        .select("id")
+        .or(`email.ilike.%${q}%,first_name.ilike.%${q}%,middle_name.ilike.%${q}%,last_name.ilike.%${q}%,mobile_number.ilike.%${q}%`)
+        .limit(200);
+      searchUserIds = (matchedUsers || []).map((u: any) => u.id);
+    }
+
     let query = supabase
       .from("user_cards")
       .select(`
@@ -55,6 +68,20 @@ serveAdmin(async (req: Request) => {
     } else if (!status) {
       // Default: show cards needing review
       query = query.in("status", ["submitted", "third_party", "not_submitted"]);
+    }
+
+    // Search by last-4 digits of the card, or by resolved user ids
+    if (search && search.trim()) {
+      if (/^\d{1,4}$/.test(search.trim())) {
+        query = query.eq("card_last_four", search.trim());
+      } else if (searchUserIds && searchUserIds.length > 0) {
+        query = query.in("user_id", searchUserIds);
+      } else if (searchUserIds && searchUserIds.length === 0) {
+        return new Response(
+          JSON.stringify({ success: true, cards: [], total: 0, page, limit }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
     }
 
     query = query
@@ -116,15 +143,6 @@ serveAdmin(async (req: Request) => {
         payment_count: paymentCounts[card.id] || 0,
       };
     });
-
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter((c: any) =>
-        c.user?.full_name?.toLowerCase().includes(q) ||
-        c.user?.email?.toLowerCase().includes(q) ||
-        c.card_last_four?.includes(q),
-      );
-    }
 
     // Generate signed URLs for photos
     const cardsWithPhotos = result.filter((c: any) => c.front_photo_url || c.back_photo_url);

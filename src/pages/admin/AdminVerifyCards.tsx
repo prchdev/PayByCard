@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CreditCard,
@@ -71,6 +71,10 @@ export default function AdminVerifyCards() {
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('submitted');
   const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(20);
+  const [total, setTotal] = useState(0);
   const [selectedCard, setSelectedCard] = useState<AdminCard | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [isThirdParty, setIsThirdParty] = useState(false);
@@ -83,8 +87,17 @@ export default function AdminVerifyCards() {
       navigate('/admin/login');
       return;
     }
+    const t = setTimeout(() => setSearch(searchInput), 400);
+    return () => clearTimeout(t);
+  }, [adminId, navigate, searchInput]);
+
+  useEffect(() => {
+    if (!adminId) return;
     fetchCards();
-  }, [adminId, navigate, statusFilter]);
+    // fetchCards is re-created every render; the dependency list is the actual
+    // trigger set (adminId, statusFilter, search, page, pageSize).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminId, statusFilter, search, page, pageSize]);
 
   const fetchCards = async () => {
     try {
@@ -96,11 +109,12 @@ export default function AdminVerifyCards() {
           'Content-Type': 'application/json',
           'x-pbc-admin-session': sessionStorage.getItem('pbc_admin_session') || localStorage.getItem('pbc_admin_session') || '',
         },
-        body: JSON.stringify({ adminId, status: statusFilter, search }),
+        body: JSON.stringify({ adminId, status: statusFilter, search, page, limit: pageSize }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to fetch cards');
       setCards(data.cards || []);
+      setTotal(data.total || 0);
     } catch (err: any) {
       setError(err.message || 'Failed to load cards');
     } finally {
@@ -136,7 +150,14 @@ export default function AdminVerifyCards() {
       setIsThirdParty(false);
       setRejectionReason('');
       setAdminCardName('');
-      await fetchCards();
+      // Approve/reject changes the card's status, so it may leave the current
+      // filter — refetch and clamp the page if it shrank past the last one.
+      const remaining = total - 1;
+      if (remaining > 0 && page > Math.ceil(remaining / pageSize)) {
+        setPage(Math.max(1, Math.ceil(remaining / pageSize)));
+      } else {
+        await fetchCards();
+      }
     } catch (err: any) {
       setError(err.message || 'Action failed');
     } finally {
@@ -144,26 +165,14 @@ export default function AdminVerifyCards() {
     }
   };
 
-  const filtered = useCallback(() => {
-    if (!search) return cards;
-    const q = search.toLowerCase();
-    return cards.filter((c) =>
-      c.user?.full_name?.toLowerCase().includes(q) ||
-      c.user?.email?.toLowerCase().includes(q) ||
-      c.card_last_four?.includes(q),
-    );
-  }, [cards, search])();
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const goToPage = (p: number) => {
+    if (p < 1 || p > totalPages || p === page) return;
+    setPage(p);
+  };
 
   if (permLoading || !adminId) return null;
-
-  const counts = {
-    all: cards.length,
-    submitted: cards.filter((c) => c.status === 'submitted').length,
-    verified: cards.filter((c) => c.status === 'verified').length,
-    third_party: cards.filter((c) => c.status === 'third_party').length,
-    rejected: cards.filter((c) => c.status === 'rejected').length,
-    not_submitted: cards.filter((c) => c.status === 'not_submitted').length,
-  };
 
   return (
     <AdminLayout>
@@ -171,23 +180,6 @@ export default function AdminVerifyCards() {
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Verify Cards</h1>
           <p className="text-gray-600 mt-1">Review and verify user credit/debit card submissions</p>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-          {STATUS_FILTERS.map((f) => {
-            const cfg = STATUS_CONFIG[f.value];
-            const Icon = cfg?.icon || CreditCard;
-            return (
-              <div key={f.value} className="bg-white rounded-2xl border-2 border-gray-200 hover:border-[#8c76f0] p-4 transition-all">
-                <div className="flex items-center justify-between mb-2">
-                  <Icon className={`w-4 h-4 text-${cfg?.color || 'gray'}-600`} />
-                  <span className="text-xs font-semibold text-gray-500">{f.label}</span>
-                </div>
-                <p className="text-2xl font-bold text-gray-900">{counts[f.value as keyof typeof counts] ?? 0}</p>
-              </div>
-            );
-          })}
         </div>
 
         {error && (
@@ -210,7 +202,10 @@ export default function AdminVerifyCards() {
               {STATUS_FILTERS.map((f) => (
                 <button
                   key={f.value}
-                  onClick={() => setStatusFilter(f.value)}
+                  onClick={() => {
+                    setStatusFilter(f.value);
+                    setPage(1);
+                  }}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     statusFilter === f.value
                       ? 'bg-gradient-to-r from-[#8c76f0] to-purple-600 text-white'
@@ -225,8 +220,11 @@ export default function AdminVerifyCards() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search by name, email, or last 4..."
                 className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#8c76f0] focus:border-transparent"
               />
@@ -239,7 +237,7 @@ export default function AdminVerifyCards() {
           <div className="flex items-center justify-center min-h-[200px]">
             <Loader2 className="w-8 h-8 animate-spin text-[#8c76f0]" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : cards.length === 0 ? (
           <div className="bg-white rounded-2xl border-2 border-gray-200 p-12 text-center">
             <CreditCard className="w-12 h-12 text-gray-300 mx-auto mb-4" />
             <h3 className="text-lg font-semibold text-gray-700">No cards found</h3>
@@ -261,7 +259,7 @@ export default function AdminVerifyCards() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filtered.map((card) => {
+                  {cards.map((card) => {
                     const statusCfg = STATUS_CONFIG[card.status] || STATUS_CONFIG.not_submitted;
                     const StatusIcon = statusCfg.icon;
                     const aiScore = card.ai_verification_result?.name_match_score;
@@ -312,6 +310,30 @@ export default function AdminVerifyCards() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="border-t border-gray-200 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <p className="text-sm text-gray-600">
+                {isLoading ? '…' : `${total.toLocaleString()} card${total === 1 ? '' : 's'}`}
+                <span className="text-gray-400"> · page {page} of {totalPages}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page <= 1 || isLoading}
+                  className="px-3 py-1.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page >= totalPages || isLoading}
+                  className="px-3 py-1.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
         )}

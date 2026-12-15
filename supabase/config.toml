@@ -115,8 +115,6 @@ verify_jwt = false
 verify_jwt = false
 [functions.admin-verify-reset-otp]
 verify_jwt = false
-[functions.auto-refund-kyc-expired]
-verify_jwt = false
 [functions.calculate-payment-option-charges]
 verify_jwt = false
 [functions.change-password]

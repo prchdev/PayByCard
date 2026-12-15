@@ -660,6 +660,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "recover-card-details": {
+      "hasChanged": false,
+      "hash": "65400da4c3c55a077a7f1792845f5f4a9a41dd3f4b089a53ffaa9389b2367999aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     }
   }
 }

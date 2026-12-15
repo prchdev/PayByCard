@@ -29,6 +29,10 @@ function deriveDisplayStatus(payment: any, payout: any): string {
   if (s === "failed") return "failed";
   if (s === "cancelled") return "cancelled";
   if (s === "kyc_pending") return "kyc_pending";
+  if (s === "merchant_kyc_review") return "merchant_kyc_review";
+  if (s === "card_verification_pending") return "card_verification_pending";
+  if (s === "card_verification_failed") return "card_verification_failed";
+  if (s === "merchant_kyc_failed") return "merchant_kyc_failed";
   if (s === "refund_pending") return "refund_pending";
   if (s === "refunded") return "refunded";
 
@@ -38,7 +42,7 @@ function deriveDisplayStatus(payment: any, payout: any): string {
   // so the user-facing dashboard is not confused by an unknown status.
   if (s === "on_hold") return "processing";
 
-  if (s === "settlement_pending") {
+  if (s === "settlement_pending" || s === "settlement_in_progress") {
     if (payout && payout.status === "completed") return "completed";
     return "settlement_pending";
   }
@@ -122,6 +126,7 @@ serveUser(async (req: Request) => {
         case "kyc_pending":
           // Includes kyc_pending and merchant_kyc_review at DB level
           dbStatuses = ["kyc_pending", "merchant_kyc_review"];
+          needsInMemoryFilter = true;
           break;
         case "failed":
           // Includes both failed and cancelled
@@ -202,9 +207,16 @@ serveUser(async (req: Request) => {
       };
     });
 
-    // Apply in-memory filter for display statuses that depend on payout
+    // Apply in-memory filter for display statuses that depend on payout.
+    // Group filters match several display statuses; the rest match exactly.
+    const STATUS_GROUPS: Record<string, string[]> = {
+      kyc_pending: ["kyc_pending", "merchant_kyc_review"],
+    };
     if (needsInMemoryFilter && status && status !== "all") {
-      enriched = enriched.filter((p: any) => p.display_status === status);
+      const group = STATUS_GROUPS[status];
+      enriched = group
+        ? enriched.filter((p: any) => group.includes(p.display_status))
+        : enriched.filter((p: any) => p.display_status === status);
     }
 
     // When we fetched all records for in-memory filtering, paginate the

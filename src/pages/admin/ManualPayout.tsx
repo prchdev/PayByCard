@@ -99,6 +99,10 @@ function formatStatus(s: string | null | undefined): string {
     pending: 'Processing',
     kyc_pending: 'Merchant Onboarding Required',
     merchant_kyc_review: 'Merchant KYC Pending',
+    card_verification_pending: 'Card Verification Pending',
+    card_verification_failed: 'Card Verification Failed',
+    merchant_kyc_failed: 'Merchant KYC Failed',
+    on_hold: 'On Hold',
     settlement_pending: 'Settlement In Progress',
     settlement_in_progress: 'Settlement In Progress',
     refunded: 'Refunded',
@@ -498,6 +502,10 @@ export default function ManualPayout() {
                 <option value="settlement_pending">Settlement In Progress</option>
                 <option value="kyc_pending">Merchant Onboarding Required</option>
                 <option value="merchant_kyc_review">Merchant KYC Pending</option>
+                <option value="card_verification_pending">Card Verification Pending</option>
+                <option value="card_verification_failed">Card Verification Failed</option>
+                <option value="merchant_kyc_failed">Merchant KYC Failed</option>
+                <option value="on_hold">On Hold</option>
                 <option value="completed">Completed</option>
                 <option value="failed">Failed</option>
                 <option value="cancelled">Transaction Failed</option>

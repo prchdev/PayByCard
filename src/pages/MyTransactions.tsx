@@ -84,6 +84,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   settlement_in_progress:{ label: 'Settlement In Progress',       color: 'text-blue-700 bg-blue-50 border-blue-200',       icon: RefreshCw,   description: 'Payout to beneficiary is being processed by the gateway.' },
   refunded:              { label: 'Refunded',                     color: 'text-orange-700 bg-orange-50 border-orange-200', icon: AlertCircle, description: 'KYC window expired and refund payout has been completed.' },
   refund_pending:        { label: 'Refund Pending',               color: 'text-rose-700 bg-rose-50 border-rose-200',       icon: AlertCircle, description: 'KYC window expired. Refund is pending initiation.' },
+  card_verification_pending: { label: 'Card Verification Pending', color: 'text-amber-700 bg-amber-50 border-amber-200',  icon: Clock,       description: 'Card verification is in progress. You will receive an email with the upload steps if action is needed.' },
   card_verification_failed: { label: 'Card Verification Failed',  color: 'text-red-700 bg-red-50 border-red-200',         icon: XCircle,     description: 'Card verification was not completed in time. The amount will be refunded after review by our team.' },
   merchant_kyc_failed:   { label: 'Merchant KYC Failed',          color: 'text-red-700 bg-red-50 border-red-200',         icon: XCircle,     description: 'Merchant KYC verification failed. The amount will be refunded after review by our team.' },
 };
@@ -256,6 +257,10 @@ export default function MyTransactions() {
                 <option value="completed">Completed</option>
                 <option value="settlement_pending">Settlement In Progress</option>
                 <option value="kyc_pending">Beneficiary KYC Pending</option>
+                <option value="merchant_kyc_review">Merchant KYC Pending</option>
+                <option value="card_verification_pending">Card Verification Pending</option>
+                <option value="card_verification_failed">Card Verification Failed</option>
+                <option value="merchant_kyc_failed">Merchant KYC Failed</option>
                 <option value="failed">Transaction Failed</option>
                 <option value="refunded">Refunded</option>
                 <option value="refund_pending">Refund Pending</option>

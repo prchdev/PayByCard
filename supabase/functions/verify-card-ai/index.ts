@@ -52,7 +52,20 @@ Deno.serve(async (req: Request) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { cardId, userId } = body;
+    const { cardId } = body;
+    // Identity comes from the session token when the body has no userId
+    // (the mobile app may omit it).
+    let userId = body.userId;
+    if (!internal) {
+      const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+      if ((!userId || typeof userId !== "string") && session && session.kind === "user") {
+        userId = session.id;
+      }
+      // A claimed userId must belong to the signed-in session
+      if (userId && (!session || session.kind !== "user" || session.id !== userId)) {
+        return unauthorized();
+      }
+    }
 
     if (!cardId || typeof cardId !== "string" || !userId || typeof userId !== "string") {
       return new Response(

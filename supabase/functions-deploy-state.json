@@ -535,7 +535,7 @@
     },
     "save-card-name": {
       "hasChanged": false,
-      "hash": "6324d2e74e05dd61b2182466194ae89c907abc35eefd33d5d3647f7c7fbc579eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "de5192a2714d90e1a813b3ad1d27ae931fb8c0d0e855186d79e5c8e05c703856aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "save-kyc-data": {
       "hasChanged": false,
@@ -619,7 +619,7 @@
     },
     "upload-card-photo": {
       "hasChanged": false,
-      "hash": "71b45d9006f867a847d44a9a47941d2c6f7b009e5c55a32b2cbe1cc1ba0d3545aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "ee8dbbb5d8db4db9c0b75338e62a997e58b76aa5cccc7c95df69f9ba50d38810aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "upload-kyc-file": {
       "hasChanged": false,
@@ -651,7 +651,7 @@
     },
     "verify-card-ai": {
       "hasChanged": false,
-      "hash": "b3abee78c99a78b8909de3e72e20d36fb2df3b6e70df0c2d0d8590170c4b8921aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "f07d9a58593130d935770d8ae0f47d6cc4253655e7a71319bd661522e257afafaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "verify-otp": {
       "hasChanged": false,

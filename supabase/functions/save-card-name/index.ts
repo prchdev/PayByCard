@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { serveUser } from "../_shared/session.ts";
+import { serveUser, readSessionToken, SESSION_HEADER } from "../_shared/session.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,7 +22,24 @@ serveUser(async (req: Request) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { userId, cardId, nameOnCard } = body;
+    const { cardId, nameOnCard } = body;
+    // Identity comes from the session token when the body has no userId
+    // (the mobile app may omit it); withSession has already replaced any
+    // supplied userId with the session's id, so trusting the body is safe.
+    let userId = body.userId;
+    if (!userId || typeof userId !== "string") {
+      const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+      if (session && session.kind === "user") userId = session.id;
+    } else {
+      // A claimed userId must belong to the signed-in session
+      const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+      if (!session || session.kind !== "user" || session.id !== userId) {
+        return new Response(
+          JSON.stringify({ error: "An unexpected error occurred" }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
 
     if (!userId || !cardId || !nameOnCard) {
       return new Response(

@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { serveUser } from "../_shared/session.ts";
+import { serveUser, readSessionToken, SESSION_HEADER } from "../_shared/session.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +30,18 @@ serveUser(async (req: Request) => {
 
   try {
     const formData = await req.formData();
-    const userId = formData.get("userId") as string;
+    // Identity comes from the session token; the mobile app uploads photos as
+    // multipart FormData where the wrapper cannot inject userId into the body.
+    let userId = ((formData.get("userId") as string) || "").trim();
+    const session = await readSessionToken(req.headers.get(SESSION_HEADER));
+    if (!userId && session && session.kind === "user") userId = session.id;
+    // A claimed userId must belong to the signed-in session
+    if (userId && (!session || session.kind !== "user" || session.id !== userId)) {
+      return new Response(
+        JSON.stringify({ error: "An unexpected error occurred" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
     const cardId = formData.get("cardId") as string;
     const side = formData.get("side") as string;
     const file = formData.get("file") as File | null;

@@ -864,7 +864,7 @@ Deno.serve(async (req: Request) => {
     const { data: stalePayments, error: fetchErr } = await supabase
       .from("payments")
       .select("*, payment_gateway_settings(*)")
-      .in("status", ["pending", "processing", "card_verification_pending"])
+      .in("status", ["pending", "processing"])
       .lt("poll_count", MAX_POLL_ATTEMPTS)
       .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
       .order("created_at", { ascending: true })

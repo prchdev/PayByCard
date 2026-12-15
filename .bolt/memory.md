@@ -6,12 +6,12 @@
 - Bulk email campaign system: cron-driven batch processing with per-recipient status tracking (pending, sending, sent, failed).
 - Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; delete cascades to campaign, delivery records, and in-app notifications.
 - Payment lifecycle includes merchant KYC verification (DigiLocker + CashFree DigiLocker methods) with approval logic comparing KYC name vs beneficiary name; PAN match also part of approval. KYC method settings are dynamic — UI shows all enabled methods and lets the user choose.
-- **Card verification hold flow:** unverified-card payments are held; holders receive an action-required email with steps (PayByCard app → Application → More → My Cards → upload masked front/back card photos → Verify) with a 12-hour deadline and "Verify Card Now" button. Both bulk-sent and automatic hold-trigger emails include these steps.
+- **Card verification hold flow:** unverified-card payments are held; holders receive an action-required email with steps (PayByCard app → Application → More → My Cards → upload masked front/back card photos → Verify) with a 12-hour deadline and "Verify Card Now" button.
 - CashFree gateway integration: bank verification via beneficiary account holder name lookup. Razorpay gateway also in use; some merchants on manual payout mode.
 - Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes shared so web and mobile pick them up without app releases.
 - Backend uses edge functions with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
 - Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
-- Scale context: ~1,400+ users, ~1,100 KYC ID documents — bulk operations must be avoided in single requests.
+- Scale context: ~1,400+ users, ~1,100 KYC ID documents, ~400 saved cards — bulk operations must be avoided in single requests.
 
 ## Brand personality & voice
 
@@ -20,7 +20,7 @@
 ## Visual design & UX direction
 
 - Stack: Vite + React (JSX), Tailwind CSS, React hooks, Lucide React icons. Avoid extra UI/icon packages unless explicitly requested.
-- Reports page UX: filter controls (status, date range, search), sortable columns, pagination; default sort most-recent-first by transaction date.
+- Reports page UX: filter controls (status, date range, search), sortable columns, pagination; default sort most-recent-first by transaction date. Card columns: "Card Last 4" shown as •••• 1234, "Name on Card" (dash when missing).
 - Destructive actions use confirmation modals warning exactly what will be removed.
 - Server-driven validation errors surface as user-facing messages from shared backend logic, so web and native mobile show identical copy without UI changes.
 - Session-expiry handling on user pages: quietly redirect to login instead of showing confusing errors.
@@ -43,12 +43,12 @@
 - Notification deletion: admin/edit-gated; cascades campaign + delivery records + in-app notifications.
 - CashFree beneficiary validation is server-side only; fallback saves user-typed name when CashFree disabled.
 - KYC name comparison tolerates name-order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck onboarding remediation: approve from already-fetched DigiLocker data.
-- Card-verification emails (shipped): bulk send to all payers with held payments plus automatic hold email updated server-side with same steps. Multiple sends possible per payer with several held payments.
+- **Card fields on admin transaction tables (deployed):** Reports and Manual Payout pages show "Card Last 4" and "Name on Card" (also in CSV exports). Server joins `card_payment_links` → `user_cards.name_on_card`, falling back to `payments.card_last_four` / `card_name_on_card` (gateway-supplied). Last-4 sortable on both pages.
 - **Mobile "userId is required" on My Cards (fixed server-side, deployed):** server derives user identity from the signed session token when the request body has none; GET added to allowed methods. Prefer fixing at the server for cross-platform issues — no mobile release needed.
 - Payment status pipeline fix (PAY-20261211-860744): checkout-close check could prematurely fail a payment; correction path verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history; list auto-refreshes.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
-- **Status display fix (deployed):** server transaction-history function was collapsing Card Verification Pending/Failed, Merchant KYC Pending/Failed, and Settlement In Progress into "Processing"; fixed the mapping server-side so web and mobile both receive proper statuses. Admin Manual Payout filter extended with the new statuses (plus On Hold); it filters client-side, so adding dropdown options suffices. Reports page already had them.
+- **Status display fix (deployed):** server transaction-history function no longer collapses the new statuses into "Processing". Admin Manual Payout filter extended with the new statuses (plus On Hold); client-side filter, dropdown options suffice.
 - **Mobile repo is read-only for my token** — cannot commit. Exact patch for MobileMyTransactions.tsx status labels saved as MOBILE_APP_STATUS_PATCH.md for someone with write access to apply and release.
 
 ## Open questions & assumptions
@@ -62,3 +62,4 @@
 - Merchant expectations around "Merchant KYC Failed" payments (refund timeline, communication) not yet defined.
 - Other mobile endpoints may have similar web-only request-shape assumptions (body-required userId); not yet audited.
 - Mobile status-label patch in MOBILE_APP_STATUS_PATCH.md not yet applied/released — mobile will show "Processing" fallback for the new statuses until then.
+- "Name on Card" mostly empty for now (~400 saved cards, only one with name on file); fills in as users save cards with names in My Cards.

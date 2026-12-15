@@ -864,7 +864,7 @@ Deno.serve(async (req: Request) => {
     const { data: stalePayments, error: fetchErr } = await supabase
       .from("payments")
       .select("*, payment_gateway_settings(*)")
-      .in("status", ["pending", "processing"])
+      .in("status", ["pending", "processing", "card_verification_pending"])
       .lt("poll_count", MAX_POLL_ATTEMPTS)
       .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
       .order("created_at", { ascending: true })
@@ -915,6 +915,67 @@ Deno.serve(async (req: Request) => {
         }
 
         const gateway = await decryptGateway(rawGateway, encryptionKey);
+
+        // ── Card verification release: admin approved this card while the
+        // payment sat in card_verification_pending. Re-verify capture with
+        // the gateway, then route through the normal success pipeline.
+        if (payment.status === "card_verification_pending") {
+          const { data: cardRow } = await supabase
+            .from("user_cards")
+            .select("id, status")
+            .eq("user_id", payment.user_id)
+            .eq("card_last_four", payment.card_last_four)
+            .maybeSingle();
+
+          const cardNowVerified = cardRow && (cardRow.status === "verified" ||
+            (cardRow.status === "third_party"));
+
+          if (!cardNowVerified) {
+            // Still awaiting admin action — leave it held; poller will re-check later.
+            results.push({ id: payment.id, reference: payment.payment_reference, action: "card_hold", newStatus: "card_verification_pending" });
+            continue;
+          }
+
+          const gName = gateway.gateway_name?.toLowerCase();
+          let relResult: { status: string; transaction_id: string | null; gateway_response: any };
+          switch (gName) {
+            case "cashfree": relResult = await checkCashFreeStatus(payment, gateway, payment.gateway_environment === "test"); break;
+            case "razorpay": relResult = await checkRazorPayStatus(payment, gateway, payment.gateway_environment === "test"); break;
+            case "payu": relResult = await checkPayUStatus(payment, gateway, payment.gateway_environment === "test"); break;
+            case "easebuzz": relResult = await checkEaseBuzzStatus(payment, gateway, payment.gateway_environment === "test"); break;
+            default:
+              results.push({ id: payment.id, reference: payment.payment_reference, action: "skipped", error: `Unsupported gateway: ${gName}` });
+              continue;
+          }
+
+          if (relResult.status === "completed") {
+            await processSuccessfulPayment(supabase, payment, relResult);
+            results.push({ id: payment.id, reference: payment.payment_reference, action: "released_after_card_approval", newStatus: "success" });
+            continue;
+          }
+
+          if (relResult.status === "failed") {
+            await supabase.from("payments").update({
+              status: "failed",
+              failure_reason: "Payment not completed at gateway — timed out.",
+              gateway_response: relResult.gateway_response,
+              updated_at: new Date().toISOString(),
+            }).eq("id", payment.id);
+            await supabase.from("payment_logs").insert({
+              payment_id: payment.id,
+              status: "failed",
+              message: "Card was approved but gateway reported the payment as not completed; marked failed.",
+              metadata: relResult.gateway_response,
+            });
+            results.push({ id: payment.id, reference: payment.payment_reference, action: "released_failed", newStatus: "failed" });
+            continue;
+          }
+
+          // Gateway still pending/processing — leave held for a later cycle.
+          results.push({ id: payment.id, reference: payment.payment_reference, action: "card_hold_gateway_pending", newStatus: relResult.status });
+          continue;
+        }
+
         const gatewayName = gateway.gateway_name?.toLowerCase();
         const isTest = payment.gateway_environment === "test";
         let gatewayResult: { status: string; transaction_id: string | null; gateway_response: any };

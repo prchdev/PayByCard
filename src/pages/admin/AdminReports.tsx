@@ -42,6 +42,8 @@ interface TxRecord {
   status: string;
   display_status?: string;
   card_type: string | null;
+  card_last_four?: string | null;
+  name_on_card?: string | null;
   gateway_transaction_id: string | null;
   failure_reason: string | null;
   gateway_environment: string | null;
@@ -193,7 +195,7 @@ function downloadCSV(rows: TxRecord[]) {
     // Beneficiary Details
     'Beneficiary Name', 'Beneficiary Email', 'Beneficiary Mobile', 'Beneficiary PAN', 'Beneficiary Bank', 'Beneficiary Account', 'Beneficiary IFSC',
     // Payment Details
-    'Category', 'Payment Option', 'Gateway', 'Environment',
+    'Category', 'Payment Option', 'Gateway', 'Environment', 'Card Last 4', 'Name on Card',
     'Base Amount (INR)', 'Platform Charges (INR)', 'CGST 9% (INR)', 'SGST 9% (INR)', 'IGST 18% (INR)', 'Total Charged (INR)',
     // Gateway
     'Gateway Transaction Ref', 'Gateway Settlement Status',
@@ -250,6 +252,8 @@ function downloadCSV(rows: TxRecord[]) {
       r.selected_payment_option?.card_type || r.card_type || '',
       r.gateway_name || '',
       r.gateway_environment || '',
+      r.card_last_four || '',
+      r.name_on_card || '',
       r.amount,
       r.charges,
       cgstCSV,
@@ -1568,6 +1572,8 @@ export default function AdminReports() {
                     <SortableTh label="Beneficiary" sortKey="beneficiary" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Bank / IFSC" sortKey="bankIfsc" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Option / Gateway" sortKey="optionGateway" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
+                    <SortableTh label="Card Last 4" sortKey="cardLast4" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
+                    <th className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap">Name on Card</th>
                     <SortableTh label="Amount" sortKey="amount" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Total" sortKey="total" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
@@ -1611,6 +1617,14 @@ export default function AdminReports() {
                         <td className="px-4 py-3">
                           <p className="text-gray-700 text-xs truncate max-w-[100px]">{r.payment_option_name || r.selected_payment_option?.card_type || r.card_type || '—'}</p>
                           <p className="text-xs text-gray-400">{r.gateway_name || ''}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {r.card_last_four
+                            ? <span className="font-mono text-xs text-gray-700">•••• {r.card_last_four}</span>
+                            : <span className="text-xs text-gray-400">—</span>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-gray-700 text-xs truncate max-w-[110px]">{r.name_on_card || '—'}</p>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <p className="font-medium text-gray-900">₹{fmt(r.amount)}</p>

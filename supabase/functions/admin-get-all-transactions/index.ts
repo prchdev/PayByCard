@@ -64,6 +64,7 @@ serveAdmin(async (req: Request) => {
       amount: "amount",
       total: "total_amount",
       status: "status",
+      cardLast4: "card_last_four",
     };
     const sortColumn = sortKey ? sortColumnMap[sortKey] : null;
     const sortAscending = sortDir === "asc";
@@ -150,6 +151,7 @@ serveAdmin(async (req: Request) => {
       bizResult,
       beneResult,
       merchantResult,
+      cardLinksResult,
     ] = await Promise.all([
       // Payouts (always needed)
       supabase
@@ -194,6 +196,11 @@ serveAdmin(async (req: Request) => {
       // Merchant onboarding PAN — fallback when beneficiary has no PAN (opt-in only)
       include_kyc && paymentIds.length > 0
         ? supabase.from("merchant_onboarding").select("payment_id, pan_number").in("payment_id", paymentIds).neq("pan_number", "")
+        : Promise.resolve({ data: [] as any[] }),
+
+      // Card used for the payment, from My Cards (link table → user_cards)
+      paymentIds.length > 0
+        ? supabase.from("card_payment_links").select("payment_id, user_cards!inner(card_last_four, name_on_card, card_network, card_type, bank_name)").in("payment_id", paymentIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
 
@@ -251,6 +258,19 @@ serveAdmin(async (req: Request) => {
       if (r.payment_id && r.pan_number) merchantPanMap[r.payment_id] = r.pan_number;
     }
 
+    // Card info per payment: prefer the My Cards record; fall back to the
+    // gateway-supplied columns on the payment itself.
+    const cardMap: Record<string, { last_four: string | null; name: string | null }> = {};
+    for (const link of (cardLinksResult.data || []) as any[]) {
+      const card = link.user_cards;
+      if (link.payment_id && card) {
+        cardMap[link.payment_id] = {
+          last_four: card.card_last_four ?? null,
+          name: card.name_on_card ?? null,
+        };
+      }
+    }
+
     // Enrich payments
     const enriched = payments.map((payment: any) => {
       const payout = payoutMap[payment.id] ?? null;
@@ -295,6 +315,8 @@ serveAdmin(async (req: Request) => {
         company_gst: biz?.gst_number ?? null,
         company_address: biz?.business_address ?? null,
         receiver_pan: (payment.beneficiary_id ? benePanMap[payment.beneficiary_id] : null) ?? merchantPanMap[payment.id] ?? null,
+        card_last_four: cardMap[payment.id]?.last_four ?? payment.card_last_four ?? null,
+        name_on_card: cardMap[payment.id]?.name ?? payment.card_name_on_card ?? null,
       };
     });
 

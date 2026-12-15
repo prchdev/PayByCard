@@ -54,6 +54,24 @@ serveAdmin(async (req: Request) => {
       .in("status", ["settlement_pending", "settlement_in_progress", "kyc_pending", "merchant_kyc_review"])
       .order("created_at", { ascending: false });
 
+    // Card used for each payment, from My Cards (link table → user_cards)
+    const { data: cardLinks } = (pendingPayments || []).length > 0
+      ? await supabase
+          .from("card_payment_links")
+          .select("payment_id, user_cards!inner(card_last_four, name_on_card)")
+          .in("payment_id", (pendingPayments || []).map((p: any) => p.id))
+      : { data: [] as any[] | null };
+    const cardMap: Record<string, { last_four: string | null; name: string | null }> = {};
+    for (const link of (cardLinks || []) as any[]) {
+      const card = link.user_cards;
+      if (link.payment_id && card) {
+        cardMap[link.payment_id] = {
+          last_four: card.card_last_four ?? null,
+          name: card.name_on_card ?? null,
+        };
+      }
+    }
+
     if (paymentsError) {
       return new Response(
         JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
@@ -135,6 +153,8 @@ serveAdmin(async (req: Request) => {
             created_at: payment.created_at,
             gateway_transaction_id: payment.gateway_transaction_id || null,
             card_type: payment.card_type || null,
+            card_last_four: cardMap[payment.id]?.last_four ?? payment.card_last_four ?? null,
+            name_on_card: cardMap[payment.id]?.name ?? payment.card_name_on_card ?? null,
             gateway_environment: payment.gateway_environment || null,
             kyc_required: categoryDetails.kyc_required,
             settlement_time: storedSettlementTime(payment),
@@ -163,7 +183,7 @@ serveAdmin(async (req: Request) => {
           supabase.from("payment_gateway_settings").select("gateway_name, payout_mode").eq("id", payout.payment_gateway_id).maybeSingle(),
           supabase.from("merchant_onboarding").select("status, pan_number, pan_photo_url, token").eq("payment_id", payout.payment_id).maybeSingle(),
           payout.payment_id
-            ? supabase.from("payments").select("gateway_transaction_id, card_type, gateway_environment, charges, gst, total_amount, payment_reference, status, payment_category_id, gateway_settlement_status, payout_mode, category_details").eq("id", payout.payment_id).maybeSingle()
+            ? supabase.from("payments").select("gateway_transaction_id, card_type, card_last_four, card_name_on_card, gateway_environment, charges, gst, total_amount, payment_reference, status, payment_category_id, gateway_settlement_status, payout_mode, category_details").eq("id", payout.payment_id).maybeSingle()
             : Promise.resolve({ data: null }),
         ]);
 
@@ -177,6 +197,8 @@ serveAdmin(async (req: Request) => {
           is_payment_record: false,
           gateway_transaction_id: pm?.gateway_transaction_id || null,
           card_type: pm?.card_type || null,
+          card_last_four: (payout.payment_id ? cardMap[payout.payment_id]?.last_four : null) ?? pm?.card_last_four ?? null,
+          name_on_card: (payout.payment_id ? cardMap[payout.payment_id]?.name : null) ?? pm?.card_name_on_card ?? null,
           gateway_environment: pm?.gateway_environment || null,
           charges: pm?.charges ?? payout.charges ?? null,
           gst: pm?.gst ?? payout.gst ?? null,

@@ -50,6 +50,8 @@ interface PayoutRecord {
   auto_payout_failed?: boolean;
   gateway_transaction_id?: string | null;
   card_type?: string | null;
+  card_last_four?: string | null;
+  name_on_card?: string | null;
   gateway_environment?: string | null;
   sender: { full_name: string; email: string; mobile: string } | null;
   beneficiary: { beneficiary_name: string; account_number: string; ifsc_code: string; bank_name: string; mobile?: string | null; email?: string | null } | null;
@@ -122,7 +124,7 @@ function statusBadgeClass(s: string | null | undefined): string {
 
 function downloadCSV(records: PayoutRecord[]) {
   const headers = [
-    'Reference', 'Gateway', 'Payment Status', 'Sender Name', 'Sender Email', 'Sender Mobile',
+    'Reference', 'Gateway', 'Payment Status', 'Card Last 4', 'Name on Card', 'Sender Name', 'Sender Email', 'Sender Mobile',
     'Beneficiary Name', 'Beneficiary Mobile', 'Beneficiary Email', 'Bank Name', 'Account Number', 'IFSC Code',
     'Base Amount', 'Charges', 'GST', 'Net Payout Amount',
     'Payout Mode', 'Settlement Time', 'Gateway Settlement Status', 'Date',
@@ -141,6 +143,8 @@ function downloadCSV(records: PayoutRecord[]) {
     p.payment_reference || p.payout_reference || '',
     p.gateway?.gateway_name || '',
     p.payment_status || p.status || '',
+    p.card_last_four || '',
+    p.name_on_card || '',
     p.sender?.full_name || '',
     p.sender?.email || '',
     p.sender?.mobile || '',
@@ -398,6 +402,8 @@ export default function ManualPayout() {
       case 'reference': return p.payment_reference || p.payout_reference;
       case 'gateway': return p.gateway?.gateway_name;
       case 'status': return p.payment_status || p.status;
+      case 'cardLast4': return p.card_last_four;
+      case 'nameOnCard': return p.name_on_card;
       case 'gatewaySettlement': return p.gateway_settlement_status;
       case 'sender': return p.sender?.full_name;
       case 'beneficiary': return p.beneficiary?.beneficiary_name;
@@ -586,6 +592,8 @@ export default function ManualPayout() {
                     <SortableTh label="Reference" sortKey="reference" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Gateway" sortKey="gateway" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Card Last 4" sortKey="cardLast4" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Name on Card</th>
                     <SortableTh label="Gateway Sttlmt" sortKey="gatewaySettlement" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Sender" sortKey="sender" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Beneficiary" sortKey="beneficiary" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
@@ -616,6 +624,14 @@ export default function ManualPayout() {
                           const s = payout.payment_status || payout.status;
                           return <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(s)}`}>{formatStatus(s)}</span>;
                         })()}
+                      </td>
+                      <td className="px-4 py-3">
+                        {payout.card_last_four
+                          ? <span className="font-mono text-xs text-gray-700">•••• {payout.card_last_four}</span>
+                          : <span className="text-xs text-gray-400">—</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-gray-700 text-xs truncate max-w-[110px]">{payout.name_on_card || '—'}</p>
                       </td>
                       <td className="px-4 py-3">
                         <GatewaySettlementBadge status={payout.gateway_settlement_status} />

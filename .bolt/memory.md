@@ -20,39 +20,39 @@
 ## Visual design & UX direction
 
 - Stack: Vite + React (JSX), Tailwind, React hooks, Lucide React icons. Avoid extra UI/icon packages unless requested.
-- **Refund button rule (updated):** appears on every Reports transaction except Completed and Refunded — including Failed, Cancelled, On Hold, and review-pending statuses. Opens "Mark as Refunded" screen for entering gateway refund ID; button only records the refund, does not move money.
-- Reports UX: filters (status, date range, search), sortable columns, DB pagination, default sort most-recent-first. "Card Last 4" shown as •••• 1234; "Name on Card" dash when missing; same in CSV exports.
+- Refund button appears on every Reports transaction except Completed and Refunded (including Failed, Cancelled, On Hold, review-pending). Opens "Mark as Refunded" screen for gateway refund ID; records only, doesn't move money.
+- Reports UX: filters (status, date range, search), sortable columns, DB pagination, default sort most-recent-first. "Card Last 4" as •••• 1234; "Name on Card" dash when missing; same in CSV exports.
 - Destructive actions use confirmation modals naming exactly what will be removed.
 - Server-driven validation errors surface identically on web and mobile; session expiry quietly redirects to login.
 - Push admin UI has explicit "Reset and resend" checkbox for forced re-delivery.
 - Contact model: no public phone; "Raise a Support Ticket" (members, 3 working days) and Email Us (non-registered, 7 working days) cards.
 - KYC review UX: secure doc links fetched per-document on modal open; method chooser uses selectable cards with "Recommended" badge.
-- User-facing pending statuses are explicit: cards awaiting admin review show "Admin Review Pending"; submitted merchant KYC shows "Merchant KYC Review Pending"; beneficiary reopening a submitted KYC link sees a "KYC Submitted — awaiting admin review" confirmation screen, not a blank form.
+- User-facing pending statuses explicit: "Admin Review Pending" for cards; "Merchant KYC Review Pending" for submitted merchant KYC; beneficiary reopening submitted KYC sees a "KYC Submitted — awaiting admin review" confirmation screen.
 - Transaction statuses use distinct labels/colors/explanations on web; mobile falls back to "Processing" for unknown statuses unless its hard-coded label list is updated.
 - Verify Cards admin page paginated (~437 cards).
 
 ## Decisions, constraints & rationale
 
-- **No automatic refunds (policy):** failed card verification / rejected-expired KYC mark payments failed; refunds manual by admins via the Reports Refund button. Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
-- **Refund button scope widened (this turn):** previous rule hid the button on Failed/Cancelled and review-pending statuses, hiding it on PAY-20261211-319066 (Card Verification Pending). New rule: visible unless Completed or Refunded. Admin caveat communicated: verify money actually returned in gateway dashboard before recording.
-- Manual Payout page filters server-side to status Settlement In Progress (plus in-progress payouts needing attention); KYC-pending/in-review transactions excluded.
+- **Push delivery now sends to all active devices per user (this turn):** root cause of missed notifications for some users (e.g. a user with 80+ token re-registrations and two active devices on different app versions) — old logic sent to only the newest-registered device, which could be a device that never displays it. Both senders (scheduled + Send Now) now deliver to every active device; dead-device cleanup and one in-app notification per user per campaign retained. Fix is server-side, applies without app update. Unverified until next real campaign send.
+- No automatic refunds (policy): failed card verification / rejected-expired KYC mark payments failed; refunds manual via Reports Refund button. Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
+- Manual Payout page filters server-side to Settlement In Progress (plus in-progress payouts needing attention); KYC-pending/in-review transactions excluded.
 - DB check constraints must include all settlement-pipeline statuses (PAY-20261210-548756 lesson). DB-level pagination, batch queries, index on transaction date.
 - Reports: `useEffect([fetchRecords, page, pageSize])`, `fetchRecords` via `useCallback`, filter handlers reset page to 1; search covers payment id, order id, gateway txn id, payment reference, beneficiary name, invoice number.
 - Bulk email rate limits: substring detection ("rate limit", "429"); pause 60s, retry; still-limited recipients reset to "pending".
-- Push delivery: one device per user (newest working token), one push per user per send, receipt-based dead-device cleanup, Send Now dedup with override.
 - CashFree beneficiary validation server-side only; fallback saves user-typed name when CashFree disabled. KYC name comparison tolerates order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck-onboarding remediation: approve from already-fetched DigiLocker data.
 - Card data joins `card_payment_links` → `user_cards.name_on_card`, falling back to `payments.card_last_four` / `card_name_on_card`. Completed-status backfill (never change Completed statuses): scanned 1,694 transactions; PAY-20261124-578157 permanently untraceable; final 793 payments with card data, zero orphans; 420 of 437 cards awaiting photo upload.
-- Identity derived from signed session token, not request-body `userId`; mismatched `userId` rejected (fixed on My Cards, upload-card-photo, save-card-name, verify-card-ai). Prefer server-side fixes for cross-platform issues.
+- Identity derived from signed session token, not request-body `userId`; mismatched `userId` rejected. Prefer server-side fixes for cross-platform issues.
 - Card-photo upload: mobile sends `photoSide`, web sends `side`; server accepts both.
 - Payment status pipeline fix: checkout-close check could prematurely fail a payment; correction verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
 - Server transaction-history no longer collapses new statuses into "Processing"; Manual Payout filter extended accordingly.
-- Mobile repo is read-only for my token — cannot commit; patches must be handed off. GitHub code search returns 0 hits on that repo even for known content — read files directly. Mobile card screen only calls the photo-upload endpoint.
+- Mobile repo is read-only for my token — cannot commit; patches must be handed off. GitHub code search returns 0 hits on that repo — read files directly. Mobile card screen only calls the photo-upload endpoint.
 - `.bolt/prompt` holds standing design/tooling instructions — followed, not duplicated here.
 
 ## Open questions & assumptions
 
+- Whether multi-device push delivery works as expected — first proof comes with the next real campaign (couldn't send a test without notifying all users).
 - Manual Payout: confirm whether payouts in progress that need attention should remain listed or be filtered out.
-- Whether the mobile app's hard-coded status label list has been updated for the new "Admin Review Pending" / "Merchant KYC Review Pending" labels (mobile otherwise falls back to "Processing").
-- Refund button now shows on Failed/Cancelled too — confirm admins are comfortable with that breadth; user may want it restricted later (e.g., hide on definitively non-charged failures).
+- Whether the mobile app's hard-coded status label list has been updated for "Admin Review Pending" / "Merchant KYC Review Pending" labels.
+- Refund button shows on Failed/Cancelled too — confirm admins are comfortable; may want it restricted later (e.g., hide on definitively non-charged failures).

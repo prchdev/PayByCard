@@ -29,6 +29,7 @@
 - KYC review UX: document secure links fetched per-document on modal open; method chooser uses selectable cards with a "Recommended" badge.
 - Conditional row-action pattern: buttons appear only on qualifying rows; inline explanation shown when nothing changes.
 - Admin Refund button (red) appears only on qualifying statuses; status filter and user transaction views surface new statuses with clear descriptions.
+- Transaction statuses display with distinct labels, colors, and explanations (Completed, Settlement In Progress, Card Verification Pending/Failed, Merchant KYC Pending/Failed, Refunded) on web; mobile falls back to "Processing" for unknown statuses unless its hard-coded label list is updated.
 
 ## Decisions, constraints & rationale
 
@@ -43,10 +44,12 @@
 - CashFree beneficiary validation is server-side only; fallback saves user-typed name when CashFree disabled.
 - KYC name comparison tolerates name-order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck onboarding remediation: approve from already-fetched DigiLocker data.
 - Card-verification emails (shipped): bulk send to all payers with held payments plus automatic hold email updated server-side with same steps. Multiple sends possible per payer with several held payments.
-- **Mobile "userId is required" on My Cards (fixed server-side, deployed):** mobile app calls the cards endpoint via GET with only the session header, no body — server required `userId` in body. Fix: derive user identity from the signed session token when the request body has none (same trust level as sign-in check); web behavior unchanged; GET added to allowed methods. No mobile app release needed. Server-side changes for web+mobile shared — prefer fixing at the server for cross-platform issues.
+- **Mobile "userId is required" on My Cards (fixed server-side, deployed):** server derives user identity from the signed session token when the request body has none; GET added to allowed methods. Prefer fixing at the server for cross-platform issues — no mobile release needed.
 - Payment status pipeline fix (PAY-20261211-860744): checkout-close check could prematurely fail a payment; correction path verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history; list auto-refreshes.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
+- **Status display fix (deployed):** server transaction-history function was collapsing Card Verification Pending/Failed, Merchant KYC Pending/Failed, and Settlement In Progress into "Processing"; fixed the mapping server-side so web and mobile both receive proper statuses. Admin Manual Payout filter extended with the new statuses (plus On Hold); it filters client-side, so adding dropdown options suffices. Reports page already had them.
+- **Mobile repo is read-only for my token** — cannot commit. Exact patch for MobileMyTransactions.tsx status labels saved as MOBILE_APP_STATUS_PATCH.md for someone with write access to apply and release.
 
 ## Open questions & assumptions
 
@@ -58,3 +61,4 @@
 - Whether held payers complete card verification before the 12-hour deadline — and whether they'll expect the promised review-based refund — not yet observed.
 - Merchant expectations around "Merchant KYC Failed" payments (refund timeline, communication) not yet defined.
 - Other mobile endpoints may have similar web-only request-shape assumptions (body-required userId); not yet audited.
+- Mobile status-label patch in MOBILE_APP_STATUS_PATCH.md not yet applied/released — mobile will show "Processing" fallback for the new statuses until then.

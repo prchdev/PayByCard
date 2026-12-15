@@ -238,17 +238,11 @@ serveAdmin(async (req: Request) => {
       );
     }
 
-    // Exactly ONE notification per user per campaign: prefer the newest active
-    // device. Dead devices are deactivated automatically by receipt checks, so
-    // the newest surviving registration is the user's live phone. Tokens are
-    // ordered newest-first above, so the first per user wins.
-    const newestTokenPerUser = new Map<string, any>();
-    for (const t of tokens) {
-      if (!newestTokenPerUser.has(t.user_id)) newestTokenPerUser.set(t.user_id, t);
-    }
-    const uniqueTokens = [...newestTokenPerUser.values()];
-
-    const eligibleTokens: any[] = uniqueTokens.filter(
+    // Send to every active device the user has registered. Picking a single
+    // "newest" token misses users whose devices re-register alternately (the
+    // newest token can belong to a device that never shows notifications).
+    // In-app notification rows below are still deduplicated per user.
+    const eligibleTokens: any[] = tokens.filter(
       (t: any) => !alreadyPushedUserIds.has(t.user_id)
     );
 

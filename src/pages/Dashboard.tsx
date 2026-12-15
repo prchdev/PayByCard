@@ -49,6 +49,8 @@ const DISPLAY_STATUS: Record<string, { label: string; color: string; dot: string
   settlement_in_progress:{ label: 'Settlement In Progress',      color: 'text-blue-600',   dot: 'bg-blue-400',   icon: RefreshCw },
   refunded:              { label: 'Refunded',                    color: 'text-orange-600', dot: 'bg-orange-400', icon: AlertCircle },
   refund_pending:        { label: 'Refund Pending',              color: 'text-rose-600',   dot: 'bg-rose-500',   icon: AlertCircle },
+  card_verification_failed: { label: 'Card Verification Failed', color: 'text-red-600',    dot: 'bg-red-500',    icon: XCircle },
+  merchant_kyc_failed:   { label: 'Merchant KYC Failed',         color: 'text-red-600',    dot: 'bg-red-500',    icon: XCircle },
 };
 
 function fmtAmt(v: string | number) {

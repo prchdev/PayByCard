@@ -94,6 +94,9 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', label: 'Transaction Failed' },
   { value: 'processing', label: 'Processing' },
   { value: 'on_hold', label: 'On Hold' },
+  { value: 'card_verification_pending', label: 'Card Verification Pending' },
+  { value: 'card_verification_failed', label: 'Card Verification Failed' },
+  { value: 'merchant_kyc_failed', label: 'Merchant KYC Failed' },
 ];
 
 const STATUS_STYLES: Record<string, string> = {
@@ -109,6 +112,9 @@ const STATUS_STYLES: Record<string, string> = {
   refunded: 'bg-orange-100 text-orange-700',
   refund_pending: 'bg-rose-100 text-rose-700',
   on_hold: 'bg-purple-100 text-purple-700',
+  card_verification_pending: 'bg-amber-100 text-amber-700',
+  card_verification_failed: 'bg-red-100 text-red-700',
+  merchant_kyc_failed: 'bg-red-100 text-red-700',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -124,6 +130,9 @@ const STATUS_LABELS: Record<string, string> = {
   refunded: 'Refunded',
   refund_pending: 'Refund Pending',
   on_hold: 'On Hold',
+  card_verification_pending: 'Card Verification Pending',
+  card_verification_failed: 'Card Verification Failed',
+  merchant_kyc_failed: 'Merchant KYC Failed',
 };
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
@@ -555,7 +564,7 @@ function formatSettlementTime(t: string | null | undefined): string {
   return t;
 }
 
-const ACTION_BLOCKED_STATUSES = new Set(['failed', 'completed', 'refunded', 'cancelled']);
+const ACTION_BLOCKED_STATUSES = new Set(['failed', 'completed', 'refunded', 'cancelled', 'card_verification_failed', 'merchant_kyc_failed']);
 
 const STATE_CODES: Record<string, string> = {
   '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',
@@ -1647,24 +1656,24 @@ export default function AdminReports() {
                               View
                             </button>
                             {ds === 'settlement_pending' && (
-                              <>
-                                <button
-                                  onClick={() => openPayoutModal(r)}
-                                  className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 transition-colors whitespace-nowrap"
-                                >
-                                  <Banknote className="w-3.5 h-3.5" />
-                                  Payout
-                                </button>
-                                <button
-                                  onClick={() => openRefundModal(r)}
-                                  className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors whitespace-nowrap"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5" />
-                                  Refund
-                                </button>
-                              </>
+                              <button
+                                onClick={() => openPayoutModal(r)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 transition-colors whitespace-nowrap"
+                              >
+                                <Banknote className="w-3.5 h-3.5" />
+                                Payout
+                              </button>
                             )}
-                            {ds !== 'failed' && ds !== 'cancelled' && ds !== 'refunded' && ds !== 'refund_pending' && ds !== 'completed' && (
+                            {(ds === 'settlement_pending' || ds === 'card_verification_failed' || ds === 'merchant_kyc_failed') && (
+                              <button
+                                onClick={() => openRefundModal(r)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors whitespace-nowrap"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Refund
+                              </button>
+                            )}
+                            {ds !== 'failed' && ds !== 'cancelled' && ds !== 'refunded' && ds !== 'refund_pending' && ds !== 'completed' && ds !== 'card_verification_failed' && ds !== 'merchant_kyc_failed' && (
                               <button
                                 onClick={() => ds === 'on_hold' ? handleToggleHold(r) : openHoldModal(r)}
                                 disabled={holdProcessingId === r.id}

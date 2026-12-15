@@ -64,6 +64,8 @@ const TXN_STATUS_CONFIG: Record<string, { label: string; className: string }> = 
   refunded: { label: 'Refunded', className: 'bg-orange-50 text-orange-700 border border-orange-200' },
   refund_pending: { label: 'Refund Pending', className: 'bg-rose-50 text-rose-700 border border-rose-200' },
   card_verification_pending: { label: 'Card Verification', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
+  card_verification_failed: { label: 'Card Verification Failed', className: 'bg-red-50 text-red-700 border border-red-200' },
+  merchant_kyc_failed: { label: 'Merchant KYC Failed', className: 'bg-red-50 text-red-700 border border-red-200' },
 };
 
 function TxnStatusBadge({ status }: { status: string }) {

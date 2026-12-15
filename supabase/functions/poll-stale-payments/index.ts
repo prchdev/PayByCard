@@ -756,7 +756,7 @@ async function processSuccessfulPayment(supabase: any, payment: any, gatewayResu
     payment,
     gatewayResult.gateway_response,
   );
-  if (cardResult.held || cardResult.refunded) {
+  if (cardResult.held || cardResult.failed) {
     return;
   }
   // ─── End card verification check ───────────────────────────────────────────

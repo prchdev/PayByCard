@@ -228,7 +228,7 @@ Deno.serve(async (req: Request) => {
           updated_at: now.toISOString(),
         })
         .eq("id", record.payment_id)
-        .eq("status", "kyc_pending");
+        .in("status", ["kyc_pending", "merchant_kyc_failed"]);
 
       // Log the status transition
       await supabase.from("payment_logs").insert({

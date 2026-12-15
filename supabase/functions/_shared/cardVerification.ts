@@ -6,8 +6,9 @@
  * resolved via the cron poller or the gateway webhook.
  *
  * Returns `{ held: true }` if the payment was held for card verification,
- * `{ refunded: true }` if the payment was refunded, or `{ proceed: true }`
- * if the payment should continue to normal settlement/KYC processing.
+ * `{ failed: true }` if the payment was marked as failed (no automatic refund —
+ * an admin refunds manually), or `{ proceed: true }` if the payment should
+ * continue to normal settlement/KYC processing.
  */
 
 const SUPABASE_URL = () => Deno.env.get("SUPABASE_URL")!;
@@ -47,63 +48,28 @@ async function sendEmail(
   }
 }
 
-async function refundPaymentForCardVerification(
+async function markCardVerificationFailed(
   supabase: any,
   payment: any,
   reason: string,
 ) {
   const now = new Date().toISOString();
 
-  // Call the gateway refund FIRST, while the payment is still in a refundable
-  // status — admin-gateway-refund rejects payments already marked refunded,
-  // and it performs the full bookkeeping (status, refund record, payout row,
-  // audit log, customer emails) when it succeeds.
-  let refundOk = false;
-  let refundError: string | null = null;
-  try {
-    const res = await fetch(`${SUPABASE_URL()}/functions/v1/admin-gateway-refund`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${SERVICE_ROLE_KEY()}`,
-      },
-      body: JSON.stringify({ paymentId: payment.id, reason }),
-    });
-    const data = await res.json().catch(() => ({}));
-    refundOk = res.ok && data?.success === true;
-    if (!refundOk) refundError = data?.error ?? `HTTP ${res.status}`;
-  } catch (e: any) {
-    refundError = e?.message;
-  }
+  // No automatic refund: the payment is marked failed so an admin can review
+  // and refund manually via the admin Refund button.
+  await supabase.from("payments").update({
+    status: "card_verification_failed",
+    failure_reason: reason,
+    card_verification_status: "rejected",
+    updated_at: now,
+  }).eq("id", payment.id);
 
-  if (refundOk) {
-    await supabase.from("payments").update({
-      failure_reason: reason,
-      card_verification_status: "rejected",
-      updated_at: now,
-    }).eq("id", payment.id);
-
-    await supabase.from("payment_logs").insert({
-      payment_id: payment.id,
-      status: "refunded",
-      message: `Payment refunded by card verification check: ${reason}`,
-      metadata: { reason, source: "card_verification_check" },
-    });
-  } else {
-    // Gateway refund did not go through (e.g. insufficient balance) — leave the
-    // payment in its current status so it can be retried, and surface the reason.
-    await supabase.from("payments").update({
-      card_verification_status: "rejected",
-      updated_at: now,
-    }).eq("id", payment.id);
-
-    await supabase.from("payment_logs").insert({
-      payment_id: payment.id,
-      status: "refund_failed",
-      message: `Card verification refund failed: ${refundError ?? "unknown error"}. Reason: ${reason}`,
-      metadata: { reason, source: "card_verification_check", refund_error: refundError },
-    });
-  }
+  await supabase.from("payment_logs").insert({
+    payment_id: payment.id,
+    status: "card_verification_failed",
+    message: `Payment marked card_verification_failed by card verification check: ${reason}. No automatic refund — admin to refund manually.`,
+    metadata: { reason, source: "card_verification_check" },
+  });
 
   EdgeRuntime.waitUntil(
     (async () => {
@@ -115,11 +81,11 @@ async function refundPaymentForCardVerification(
       if (user?.email) {
         await sendEmail(
           user.email,
-          `Payment Refunded – Card Verification – Ref: ${payment.payment_reference}`,
+          `Card Verification Failed – Ref: ${payment.payment_reference}`,
           `<p>Dear ${user.first_name} ${user.last_name},</p>
-           <p>Your payment of ${formatCurrency(payment.amount)} has been refunded.</p>
+           <p>Your payment of ${formatCurrency(payment.amount)} could not be processed.</p>
            <p><strong>Reason:</strong> ${reason}</p>
-           <p>The refund will be processed back to your original payment method.</p>`,
+           <p>The amount will be refunded to your original payment method after review by our team. No action is required from you.</p>`,
         );
       }
     })(),
@@ -159,7 +125,7 @@ async function sendCardVerificationEmail(
          <li>Tap <strong>Verify</strong> to submit your card for review.</li>
        </ol>
        <p><strong>Deadline:</strong> ${deadlineStr}</p>
-       <p style="color:#d97706;font-weight:600;">If card verification is not completed within 12 hours, the payment will be refunded.</p>`,
+       <p style="color:#d97706;font-weight:600;">If card verification is not completed within 12 hours, the payment will be marked as failed and the amount will be refunded after review by our team.</p>`,
       "Verify Card Now",
       `${appUrl}/dashboard/my-cards`,
     );
@@ -170,7 +136,7 @@ async function sendCardVerificationEmail(
 
 export interface CardVerificationResult {
   held: boolean;
-  refunded: boolean;
+  failed: boolean;
   proceed: boolean;
 }
 
@@ -184,7 +150,7 @@ export interface CardVerificationResult {
  * @param payment   The payment record (must have id, user_id, card_last_four,
  *                  payment_reference, amount)
  * @param gatewayResponse  Optional gateway response to store in the payment update
- * @returns  `{ held, refunded, proceed }` — exactly one is true
+ * @returns  `{ held, failed, proceed }` — exactly one is true
  */
 export async function checkCardVerification(
   supabase: any,
@@ -203,7 +169,7 @@ export async function checkCardVerification(
     settings?.enable_third_party_card_usage === true;
 
   if (!cardVerificationEnabled || !payment.card_last_four) {
-    return { held: false, refunded: false, proceed: true };
+    return { held: false, failed: false, proceed: true };
   }
 
   const { data: userCard } = await supabase
@@ -214,7 +180,7 @@ export async function checkCardVerification(
     .maybeSingle();
 
   if (!userCard) {
-    return { held: false, refunded: false, proceed: true };
+    return { held: false, failed: false, proceed: true };
   }
 
   // Link payment to card if not already linked
@@ -237,12 +203,12 @@ export async function checkCardVerification(
 
   // Check 1: Third party card when not allowed → refund
   if (cardStatus === "third_party" && !thirdPartyAllowed) {
-    await refundPaymentForCardVerification(
+    await markCardVerificationFailed(
       supabase,
       payment,
       "Third party card usage is not allowed",
     );
-    return { held: false, refunded: true, proceed: false };
+    return { held: false, failed: true, proceed: false };
   }
 
   // Check 2: Card not yet verified or was rejected → hold for verification
@@ -262,12 +228,12 @@ export async function checkCardVerification(
     } else {
       const existingDeadline = new Date(userCard.card_verification_deadline);
       if (existingDeadline < now) {
-        await refundPaymentForCardVerification(
+        await markCardVerificationFailed(
           supabase,
           payment,
           "Card verification deadline expired (12 hours)",
         );
-        return { held: false, refunded: true, proceed: false };
+        return { held: false, failed: true, proceed: false };
       }
     }
 
@@ -295,9 +261,9 @@ export async function checkCardVerification(
     EdgeRuntime.waitUntil(
       sendCardVerificationEmail(supabase, payment, deadline),
     );
-    return { held: true, refunded: false, proceed: false };
+    return { held: true, failed: false, proceed: false };
   }
 
   // Check 3: Card verified or third party allowed → proceed
-  return { held: false, refunded: false, proceed: true };
+  return { held: false, failed: false, proceed: true };
 }

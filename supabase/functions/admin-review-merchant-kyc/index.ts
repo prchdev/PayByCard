@@ -386,18 +386,19 @@ serveAdmin(async (req: Request) => {
 
       // Log the rejection
       if (record.payment_id) {
-        // Set payment back to kyc_pending so the auto-refund cron can pick it up
-        // when the timeline expires (if the beneficiary doesn't re-submit in time).
+        // Mark payment failed — no automatic refund; an admin refunds manually
+        // via the admin Refund button. The beneficiary may still re-submit KYC,
+        // which returns the payment to review.
         await supabase
           .from("payments")
-          .update({ status: "kyc_pending", updated_at: now })
+          .update({ status: "merchant_kyc_failed", updated_at: now })
           .eq("id", record.payment_id)
           .in("status", ["merchant_kyc_review", "kyc_pending"]);
 
         await supabase.from("payment_logs").insert({
           payment_id: record.payment_id,
-          status: "merchant_kyc_review",
-          message: `Merchant KYC rejected by admin. Reason: ${rejectionReason || "No reason provided"}. Beneficiary notified to re-submit KYC. Payment reverted to kyc_pending for auto-refund eligibility.`,
+          status: "merchant_kyc_failed",
+          message: `Merchant KYC rejected by admin. Reason: ${rejectionReason || "No reason provided"}. Payment marked merchant_kyc_failed. No automatic refund — admin to refund manually if needed.`,
           metadata: { admin_id: adminId, merchant_onboarding_id: recordId },
         });
       }

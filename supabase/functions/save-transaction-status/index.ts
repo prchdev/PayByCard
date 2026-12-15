@@ -746,12 +746,12 @@ serveUser(async (req: Request) => {
           updatedPayment || fullPayment,
           gatewayResponse,
         );
-        if (cardResult.held || cardResult.refunded) {
-          // Payment was held for card verification or refunded — skip
-          // settlement/KYC/payout and email logic. The poller will pick up
-          // held payments once the admin approves the card.
+        if (cardResult.held || cardResult.failed) {
+          // Payment was held for card verification or marked failed — skip
+          // settlement/KYC/payout and email logic. Failed payments are
+          // refunded manually by an admin.
           if (existingStatus) {
-            const txStatus = cardResult.refunded ? "refunded" : "card_verification_pending";
+            const txStatus = cardResult.failed ? "card_verification_failed" : "card_verification_pending";
             await supabase.from("transaction_status").update({
               status: txStatus,
               gateway_response: gatewayResponse || {},
@@ -763,8 +763,8 @@ serveUser(async (req: Request) => {
               success: true,
               message: cardResult.held
                 ? "Payment held for card verification"
-                : "Payment refunded (card verification failed)",
-              cardVerification: { held: cardResult.held, refunded: cardResult.refunded },
+                : "Payment marked failed (card verification failed)",
+              cardVerification: { held: cardResult.held, failed: cardResult.failed },
             }),
             { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
           );

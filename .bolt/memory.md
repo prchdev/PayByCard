@@ -2,16 +2,16 @@
 
 ## Product intent & audience
 
-- Admin Dashboard for managing/reporting — Reports page with filtering, sorting, search, and pagination of records (likely transactions).
+- Admin Dashboard for payments/reporting — Reports page with filtering, sorting, search, and pagination of transaction records.
 - Bulk email campaign system: cron-driven batch processing with per-recipient status tracking (pending, sending, sent, failed).
-- Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; delete cascades to campaign, delivery records, and in-app notifications.
-- Payment lifecycle includes merchant KYC verification (DigiLocker + CashFree DigiLocker methods) with approval logic comparing KYC name vs beneficiary name; PAN match also part of approval. KYC method settings are dynamic — UI shows all enabled methods and lets the user choose.
-- **Card verification hold flow:** unverified-card payments are held; holders receive an action-required email with steps (PayByCard app → Application → More → My Cards → upload masked front/back card photos → Verify) with a 12-hour deadline and "Verify Card Now" button.
-- CashFree gateway integration: bank verification via beneficiary account holder name lookup. Razorpay gateway also in use; some merchants on manual payout mode.
-- Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile) — server-side changes shared so web and mobile pick them up without app releases.
-- Backend uses edge functions with direct DB queries; scheduled work runs via cron ticks, captured in migration files.
-- Public site has footer, FAQ, Contact Us, Terms of Service, and merchant onboarding pages.
-- Scale context: ~1,400+ users, ~1,100 KYC ID documents, ~437 cards — bulk operations must be avoided in single requests.
+- Push notification system with "Send Now" and scheduled senders; Expo push service. Admin Mobile Notifications page: per-campaign Edit / Send Now / End / Delete plus "Delete All"; deletion cascades to campaign, delivery records, and in-app notifications.
+- Payment lifecycle includes merchant KYC verification (DigiLocker + CashFree DigiLocker methods, dynamic method chooser) with approval logic comparing KYC name vs beneficiary name; PAN match also part of approval.
+- Card verification hold flow: unverified-card payments held; holders get an action-required email (PayByCard app → My Cards → upload masked front/back photos) with a 12-hour deadline.
+- CashFree gateway bank verification via beneficiary name lookup; Razorpay also in use; some merchants on manual payout mode.
+- Native mobile app is a separate repo (github.com/prchdev/PayByCardMobile); server-side changes reach web and mobile without app releases.
+- Backend uses edge functions with direct DB queries; scheduled work via cron ticks captured in migration files.
+- Public site has footer, FAQ, Contact Us, Terms of Service, merchant onboarding pages.
+- Scale: ~1,400+ users, ~1,100 KYC docs, ~437 cards, ~793 payments with card data — avoid bulk operations in single requests.
 
 ## Brand personality & voice
 
@@ -19,39 +19,39 @@
 
 ## Visual design & UX direction
 
-- Stack: Vite + React (JSX), Tailwind CSS, React hooks, Lucide React icons. Avoid extra UI/icon packages unless explicitly requested.
-- Reports page UX: filter controls (status, date range, search), sortable columns, pagination; default sort most-recent-first by transaction date. Card columns: "Card Last 4" shown as •••• 1234, "Name on Card" (dash when missing).
-- Destructive actions use confirmation modals warning exactly what will be removed.
-- Server-driven validation errors surface as identical user-facing messages on web and native mobile.
-- Session-expiry handling on user pages: quietly redirect to login instead of showing confusing errors.
-- Push admin UI includes an explicit "Reset and resend" checkbox for forcing re-delivery.
-- Contact model: no public phone numbers; Contact Us has "Raise a Support Ticket" (members, 3 working days) and Email Us (non-registered, 7 working days) cards.
-- KYC review UX: document secure links fetched per-document on modal open; method chooser uses selectable cards with a "Recommended" badge.
-- Conditional row-action pattern: buttons appear only on qualifying rows; inline explanation shown when nothing changes.
-- Admin Refund button (red) appears only on qualifying statuses.
-- Transaction statuses display with distinct labels, colors, and explanations (Completed, Settlement In Progress, Card Verification Pending/Failed, Merchant KYC Pending/Failed, Refunded) on web; mobile falls back to "Processing" for unknown statuses unless its hard-coded label list is updated.
-- Verify Cards admin page now paginated (grew to ~437 cards).
+- Stack: Vite + React (JSX), Tailwind, React hooks, Lucide React icons. Avoid extra UI/icon packages unless requested.
+- Reports UX: filters (status, date range, search), sortable columns, DB pagination, default sort most-recent-first. "Card Last 4" shown as •••• 1234; "Name on Card" dash when missing; also in CSV exports.
+- Red Refund button appears on transactions whose status is anything other than Completed, Refunded, Failed, or Transaction Failed; opens "Mark as Refunded" screen for gateway refund ID.
+- Destructive actions use confirmation modals naming exactly what will be removed.
+- Server-driven validation errors surface identically on web and mobile; session expiry quietly redirects to login.
+- Push admin UI has explicit "Reset and resend" checkbox for forced re-delivery.
+- Contact model: no public phone; "Raise a Support Ticket" (members, 3 working days) and Email Us (non-registered, 7 working days) cards.
+- KYC review UX: secure doc links fetched per-document on modal open; method chooser uses selectable cards with "Recommended" badge.
+- User-facing pending statuses are explicit: cards awaiting admin review show "Admin Review Pending" ("Awaiting admin review — no action needed."); submitted merchant KYC shows "Merchant KYC Review Pending"; beneficiary reopening a submitted KYC link sees a "KYC Submitted — awaiting admin review" confirmation screen, not a blank form.
+- Transaction statuses use distinct labels/colors/explanations on web; mobile falls back to "Processing" for unknown statuses unless its hard-coded label list is updated.
+- Verify Cards admin page paginated (~437 cards).
 
 ## Decisions, constraints & rationale
 
-- **No automatic refunds (current policy):** expired/rejected card verification marks payment **Card Verification Failed**; merchant KYC rejection/expiry marks payment **Merchant KYC Failed**. No money moves automatically; admins refund manually. Sender email explains failure and that refund comes after team review.
-- Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
-- DB check constraints must include all settlement-pipeline statuses (PAY-20261210-548756 lesson).
-- DB-level pagination, batch queries, index on transaction date column.
-- Reports: single `useEffect([fetchRecords, page, pageSize])`; `fetchRecords` via `useCallback`; filter handlers call `setPage(1)`. Search covers payment id, order id, gateway transaction id, payment reference, beneficiary name, invoice number.
-- Bulk email rate limits: substring detection ("rate limit", "429", etc.); pause 60s, retry; still-limited recipients reset to "pending".
-- Push delivery: exactly one device per user (newest working token); one push per user per campaign send; receipt-based cleanup deactivates dead devices; Send Now dedup with "Reset and resend" override.
-- Notification deletion: admin/edit-gated; cascades campaign + delivery records + in-app notifications.
-- CashFree beneficiary validation is server-side only; fallback saves user-typed name when CashFree disabled.
-- KYC name comparison tolerates name-order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck onboarding remediation: approve from already-fetched DigiLocker data.
-- **Card fields on admin transaction tables (deployed):** Reports and Manual Payout pages show "Card Last 4" and "Name on Card" (also in CSV exports). Server joins `card_payment_links` → `user_cards.name_on_card`, falling back to `payments.card_last_four` / `card_name_on_card`. Last-4 sortable on both pages.
-- **Identity from session token (deployed pattern):** mobile app doesn't send `userId` in request bodies; server endpoints derive identity from the signed session token. Fixed on My Cards, then on `upload-card-photo`, `save-card-name`, and `verify-card-ai`. Hardened: mismatched `userId` in request is rejected. Prefer server-side fixes for cross-platform issues — no mobile release needed.
-- **Card-photo upload field-name mismatch (deployed):** mobile sends photo side as `photoSide`; web sends `side`. Server accepts both. Lesson: single "required" error messages listing all fields can mask field-name mismatches.
-- **Completed-transaction card backfill (deployed):** user directive — never change Completed statuses, but capture card details from stored gateway responses and link to user profiles so users get the photo-upload verification option next time, and admins see all cards. Scanned 1,694 transactions; found 41 payments whose gateway responses used an order-response-with-payments-list shape the earlier backfill missed — extracted last-4, network (Visa/MasterCard/RuPay), bank, card type; created 22 new cards and linked all 41. One payment (PAY-20261211-860744) recovered directly from Razorpay API (thin stored response). PAY-20261124-578157 permanently untraceable (failed at authentication; gateway never recorded card data — gateway limitation). Final: 793 payments with card details, all linked (zero orphans); 420 of 437 cards awaiting photo upload.
-- GitHub code search indexed 0 hits in the mobile repo even for known file content — verify mobile code by reading files directly, not via search.
-- Mobile repo's card screen only calls the photo upload endpoint; `save-card-name` and `verify-card-ai` are not invoked there.
-- Payment status pipeline fix (PAY-20261211-860744): checkout-close check could prematurely fail a payment; correction path verifies capture directly with gateway and routes through normal success pipeline.
+- **No automatic refunds (policy):** failed card verification / rejected-expired KYC mark payments failed (Card Verification Failed / Merchant KYC Failed); refunds manual by admins. Former KYC-expiry auto-refund cron now only marks payments failed. Re-submitted KYC after rejection returns payment to normal review.
+- Manual Payout page now filters server-side to status Settlement In Progress (plus in-progress payouts needing attention); KYC-pending/in-review transactions excluded. Previously filtered on manual-mode merchants + failed cases, which yielded an empty list.
+- DB check constraints must include all settlement-pipeline statuses (PAY-20261210-548756 lesson). DB-level pagination, batch queries, index on transaction date.
+- Reports: `useEffect([fetchRecords, page, pageSize])`, `fetchRecords` via `useCallback`, filter handlers reset page to 1; search covers payment id, order id, gateway txn id, payment reference, beneficiary name, invoice number.
+- Bulk email rate limits: substring detection ("rate limit", "429"); pause 60s, retry; still-limited recipients reset to "pending".
+- Push delivery: one device per user (newest working token), one push per user per send, receipt-based dead-device cleanup, Send Now dedup with override.
+- CashFree beneficiary validation server-side only; fallback saves user-typed name when CashFree disabled. KYC name comparison tolerates order swaps, middle names, case/formatting; self-transfer guard uses same comparison. Stuck-onboarding remediation: approve from already-fetched DigiLocker data.
+- Card data joins `card_payment_links` → `user_cards.name_on_card`, falling back to `payments.card_last_four` / `card_name_on_card`. Completed-status backfill (never change Completed statuses): scanned 1,694 transactions, recovered 41 missed order-response-with-payments-list shapes plus one via Razorpay API (thin stored response); PAY-20261124-578157 permanently untraceable (gateway never recorded card data). Final: 793 payments with card data, zero orphans; 420 of 437 cards awaiting photo upload.
+- Identity derived from signed session token, not request-body `userId`; mismatched `userId` rejected (fixed on My Cards, upload-card-photo, save-card-name, verify-card-ai). Prefer server-side fixes for cross-platform issues.
+- Card-photo upload: mobile sends `photoSide`, web sends `side`; server accepts both. Lesson: single "required" error messages can mask field-name mismatches.
+- Payment status pipeline fix: checkout-close check could prematurely fail a payment; correction verifies capture directly with gateway and routes through normal success pipeline.
 - Recheck Transaction Status: admin-only edge function re-verifies Failed payments with Razorpay within 10 days; routes through normal settlement flow; logged in history; list auto-refreshes.
 - Browser "Failed to fetch" can indicate an edge-function resource-limit crash, not just CORS/network.
-- **Status display fix (deployed):** server transaction-history function no longer collapses new statuses into "Processing". Admin Manual Payout filter extended with new statuses (plus On Hold).
-- **Mobile repo is read-only for my token** — cannot commit. Exact patch for MobileMyTransactions.tsx status label…
+- Server transaction-history no longer collapses new statuses into "Processing"; Manual Payout filter extended accordingly.
+- Mobile repo is read-only for my token — cannot commit; patches must be handed off. GitHub code search returns 0 hits on that repo even for known content — read files directly. Mobile card screen only calls the photo-upload endpoint; `save-card-name` / `verify-card-ai` not invoked there.
+- `.bolt/prompt` holds standing design/tooling instructions (Tailwind JSX, Lucide icons, production-quality, minimal extra packages) — followed, not duplicated here.
+
+## Open questions & assumptions
+
+- Assumed "except status completed" for the Refund button also excludes terminal already-refunded/failed statuses — confirm if Refund should appear on Failed too.
+- Manual Payout: confirm whether payouts in progress that need attention should remain listed or be filtered out.
+- Whether the mobile app's hard-coded status label list has been updated for the new "Admin Review Pending" / "Merchant KYC Review Pending" labels (mobile otherwise falls back to "Processing").

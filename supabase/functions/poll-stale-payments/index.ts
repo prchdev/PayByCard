@@ -25,6 +25,13 @@ import { checkCardVerification } from "../_shared/cardVerification.ts";
  *     being re-checked until the card is approved or rejected.
  *   • Payments are only re-polled if at least 4 minutes have passed since the
  *     last poll attempt (avoids double-firing when the function is called early)
+ *
+ * Batch fairness: card-verification holds and normal pending payments are
+ * fetched in TWO SEPARATE batches (each with its own row limit) so neither
+ * group can crowd the other out of a run. Card-review holds are also ordered
+ * by least-recently-polled (round-robin) so a freshly approved card cannot
+ * starve behind older holds. Card holds are processed FIRST so approvals
+ * release before time is spent on gateway polls.
  */
 
 const corsHeaders = {
@@ -863,22 +870,40 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(SUPABASE_URL(), SERVICE_ROLE_KEY());
     const rePollBefore = new Date(Date.now() - MIN_POLL_INTERVAL_MS).toISOString();
 
-    // Fetch stale unresolved payments
-    const { data: stalePayments, error: fetchErr } = await supabase
-      .from("payments")
-      .select("*, payment_gateway_settings(*)")
-      .in("status", ["pending", "processing", "card_verification_pending"])
-      // Card-review holds are exempt from the poll cap (admin-gated, not gateway-gated)
-      .or(`poll_count.lt.${MAX_POLL_ATTEMPTS},status.eq.card_verification_pending`)
-      .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
-      .order("created_at", { ascending: true })
-      .limit(50);
+    // Fetch stale unresolved payments in two independent batches so each group
+    // gets its own row limit and neither can starve the other:
+    //   1. Card-verification holds (admin-gated) — round-robin by last_polled_at
+    //      so a recently approved card is never stuck behind older holds.
+    //   2. Normal pending/processing payments — gateway-gated, oldest first.
+    const [cardHoldsRes, normalRes] = await Promise.all([
+      supabase
+        .from("payments")
+        .select("*, payment_gateway_settings(*)")
+        .eq("status", "card_verification_pending")
+        .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
+        .order("last_polled_at", { ascending: true, nullsFirst: true })
+        .limit(50),
+      supabase
+        .from("payments")
+        .select("*, payment_gateway_settings(*)")
+        .in("status", ["pending", "processing"])
+        .lt("poll_count", MAX_POLL_ATTEMPTS)
+        .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
+        .order("created_at", { ascending: true })
+        .limit(50),
+    ]);
 
-    if (fetchErr) {
-      throw new Error(`Failed to fetch stale payments: ${fetchErr.message}`);
+    if (cardHoldsRes.error) {
+      throw new Error(`Failed to fetch card-verification holds: ${cardHoldsRes.error.message}`);
+    }
+    if (normalRes.error) {
+      throw new Error(`Failed to fetch stale payments: ${normalRes.error.message}`);
     }
 
-    if (!stalePayments || stalePayments.length === 0) {
+    // Card holds first: approved cards release before gateway polling time is spent.
+    const stalePayments = [...(cardHoldsRes.data || []), ...(normalRes.data || [])];
+
+    if (stalePayments.length === 0) {
       return new Response(
         JSON.stringify({ success: true, message: "No stale payments to process", processed: 0, durationMs: Date.now() - startedAt }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }

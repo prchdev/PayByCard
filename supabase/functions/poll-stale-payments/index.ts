@@ -20,7 +20,10 @@ import { checkCardVerification } from "../_shared/cardVerification.ts";
  *
  * Safety caps:
  *   • Maximum 20 poll attempts per payment (covers ~3.5 hours at 10-min cadence)
- *   • Payments are only re-polled if at least 8 minutes have passed since the
+ *   • card_verification_pending payments are EXEMPT from the poll cap: they are
+ *     waiting on an admin card decision, not on the gateway, so they must keep
+ *     being re-checked until the card is approved or rejected.
+ *   • Payments are only re-polled if at least 4 minutes have passed since the
  *     last poll attempt (avoids double-firing when the function is called early)
  */
 
@@ -865,7 +868,8 @@ Deno.serve(async (req: Request) => {
       .from("payments")
       .select("*, payment_gateway_settings(*)")
       .in("status", ["pending", "processing", "card_verification_pending"])
-      .lt("poll_count", MAX_POLL_ATTEMPTS)
+      // Card-review holds are exempt from the poll cap (admin-gated, not gateway-gated)
+      .or(`poll_count.lt.${MAX_POLL_ATTEMPTS},status.eq.card_verification_pending`)
       .or(`last_polled_at.is.null,last_polled_at.lt.${rePollBefore}`)
       .order("created_at", { ascending: true })
       .limit(50);
@@ -895,7 +899,7 @@ Deno.serve(async (req: Request) => {
         .rpc("fn_try_claim_for_poll", {
           p_payment_id:      payment.id,
           p_min_interval_ms: MIN_POLL_INTERVAL_MS,
-          p_max_attempts:    MAX_POLL_ATTEMPTS,
+          p_max_attempts:    payment.status === "card_verification_pending" ? 1_000_000 : MAX_POLL_ATTEMPTS,
         });
 
       if (pollClaimErr || !pollClaimed) {

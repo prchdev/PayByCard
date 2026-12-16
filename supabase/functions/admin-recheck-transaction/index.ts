@@ -129,9 +129,11 @@ serveAdmin(async (req: Request) => {
       );
     }
 
-    if (payment.status !== "failed") {
+    // Recheck covers failed AND cancelled ("checkout closed") transactions —
+    // gateway capture can land after the browser reported either, losing real money.
+    if (payment.status !== "failed" && payment.status !== "cancelled") {
       return new Response(
-        JSON.stringify({ error: "Only failed transactions can be rechecked" }),
+        JSON.stringify({ error: "Only failed or cancelled transactions can be rechecked" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -189,7 +191,7 @@ serveAdmin(async (req: Request) => {
       await supabase.from("payment_logs").insert({
         payment_id: paymentId,
         status: "completed",
-        message: "Admin recheck: Razorpay confirmed the payment was successful; routed through the normal settlement flow",
+        message: `Admin recheck: Razorpay confirmed the payment was successful (was ${payment.status}); routed through the normal settlement flow`,
         metadata: statusResult.gateway_response,
       });
 
@@ -215,7 +217,7 @@ serveAdmin(async (req: Request) => {
       processing: "Razorpay reports this payment is still in progress, not settled. No change was made.",
       pending: "Razorpay has no completed payment for this reference yet. No change was made.",
       cancelled: "Razorpay shows this order was never paid (checkout closed without payment). No change was made.",
-    };
+    } as Record<string, string>;
 
     return new Response(
       JSON.stringify({

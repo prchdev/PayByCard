@@ -1330,10 +1330,10 @@ export default function AdminReports() {
   const [recheckProcessingId, setRecheckProcessingId] = useState<string | null>(null);
   const [recheckResult, setRecheckResult] = useState<{ id: string; ok: boolean; message: string } | null>(null);
 
-  // Recheck button: only failed transactions within the past 10 days
+  // Recheck button: failed or cancelled transactions within the past 10 days
   const isRecheckEligible = (r: TxRecord) => {
     const ds = r.display_status || r.status;
-    if (ds !== 'failed') return false;
+    if (ds !== 'failed' && ds !== 'cancelled') return false;
     const created = new Date(r.created_at).getTime();
     return Number.isFinite(created) && (Date.now() - created) <= 10 * 24 * 60 * 60 * 1000;
   };

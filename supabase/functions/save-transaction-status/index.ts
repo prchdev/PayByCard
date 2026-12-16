@@ -651,6 +651,39 @@ serveUser(async (req: Request) => {
     let paymentRecord: any = null;
 
     if (paymentId) {
+      // F3 (terminal-state guard): a browser client reporting "cancelled" or
+      // "failed" must never overwrite a payment that has ALREADY been confirmed
+      // by the gateway and entered the settlement pipeline (kyc_pending /
+      // settlement_pending / card_verification_pending / on_hold / completed).
+      // Such overwrites lose captured money (e.g. checkout-close race: gateway
+      // capture lands, then the browser's last poll reports cancelled).
+      // Internal server-to-server callers (service-role key) bypass this guard.
+      const PIPELINE_STATUSES = new Set([
+        "kyc_pending", "settlement_pending", "card_verification_pending", "on_hold", "completed", "refunded",
+      ]);
+      if (!isInternalCall(req) && (rawDbStatus === "cancelled" || rawDbStatus === "failed")) {
+        const { data: guardPayment } = await supabase
+          .from("payments")
+          .select("status")
+          .eq("id", paymentId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (guardPayment && PIPELINE_STATUSES.has(guardPayment.status)) {
+          await supabase.from("payment_logs").insert({
+            payment_id: paymentId,
+            status: guardPayment.status,
+            message: `Blocked browser-reported "${rawDbStatus}" — payment already ${guardPayment.status} (gateway-confirmed). No change made.`,
+          });
+          return new Response(
+            JSON.stringify({
+              success: true,
+              message: "Payment status is already confirmed and managed by the gateway. No change was made.",
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      }
+
       // Fetch full payment to determine KYC requirement
       const { data: fullPayment } = await supabase
         .from("payments")

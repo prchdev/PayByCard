@@ -155,7 +155,7 @@
     },
     "admin-recheck-transaction": {
       "hasChanged": false,
-      "hash": "5db72d063b32e5b2f77040947fcc0111d4d7f3fb5fdce4ca3cafecad5133a4a9aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "d74027cb34d91c33fbe8abb20c1ab00c7141a8c887283d38aab962cbb30ef699aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-reset-password": {
       "hasChanged": false,
@@ -567,7 +567,7 @@
     },
     "save-transaction-status": {
       "hasChanged": false,
-      "hash": "e300ab0a2844809cd41b44b56e4103317ef4337cf1fb1ed9a6bb75e040accc85aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "82d4415e1c3f496b35e2870b64b29f607ee9147d9b6c11cc608d9a40ec179816aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "save-user-bank-account": {
       "hasChanged": false,
@@ -656,6 +656,10 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
+    },
+    "repair-payment-status": {
+      "hasChanged": false,
+      "hash": "279f504157a0c95c1e460c6c71b0a07dc6ef7c1f1123fc01d257dec75168168faad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     }
   }
 }

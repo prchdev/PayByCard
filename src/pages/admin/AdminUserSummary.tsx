@@ -86,7 +86,7 @@ const STATUS_LABELS: Record<string, string> = {
   kyc_pending: 'KYC Pending',
   settlement_pending: 'Settlement Pending',
   refunded: 'Refunded',
-  refund_pending: 'Refund Pending',
+  refund_pending: 'To Be Refunded',
 };
 
 const TX_PAGE_SIZE = 10;

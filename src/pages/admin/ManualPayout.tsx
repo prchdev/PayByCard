@@ -108,7 +108,7 @@ function formatStatus(s: string | null | undefined): string {
     settlement_pending: 'Settlement In Progress',
     settlement_in_progress: 'Settlement In Progress',
     refunded: 'Refunded',
-    refund_pending: 'Refund Pending',
+    refund_pending: 'To Be Refunded',
   };
   return MAP[s] ?? s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
@@ -521,7 +521,7 @@ export default function ManualPayout() {
                 <option value="merchant_kyc_failed">Merchant KYC Failed</option>
                 <option value="on_hold">On Hold</option>
                 <option value="failed">Failed</option>
-                <option value="refund_pending">Refund Pending</option>
+                <option value="refund_pending">To Be Refunded</option>
               </select>
             </div>
             <div className="flex items-center gap-2">

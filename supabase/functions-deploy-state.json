@@ -243,7 +243,7 @@
     },
     "admin-verify-card": {
       "hasChanged": false,
-      "hash": "0c5e8b9487012f3642533d5aca95e0b229362afd7403c202e89fc9ca97299672aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "d92b638f260fb6b75b585959f7a80b9d88cc848bd8b0a00a3b595d598ba8d86aaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-verify-login-otp": {
       "hasChanged": false,

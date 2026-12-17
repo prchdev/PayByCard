@@ -40,10 +40,13 @@ function nameMatchScore(name1: string, name2: string): number {
  *   - All pending payments linked to this card proceed to next step.
  *   - card_payment_links verification_status updated to "verified".
  * When a card is rejected:
- *   - All pending payments linked to this card are refunded.
+ *   - All pending payments linked to this card are marked "to be refunded"
+ *     (refund_pending). No refund is recorded automatically — an admin must
+ *     process the refund from Reports by entering the gateway refund ID.
  *   - card_payment_links verification_status updated to "rejected".
  * When marked as third party:
- *   - If third party usage is disabled, linked payments are refunded.
+ *   - If third party usage is disabled, linked payments are marked
+ *     refund_pending (same manual admin refund flow).
  *   - Otherwise, payments proceed to next step.
  */
 serveAdmin(async (req: Request) => {
@@ -274,20 +277,20 @@ async function refundPayments(supabase: any, paymentIds: string[], reason: strin
   const now = new Date().toISOString();
 
   for (const payment of payments) {
-    // Update payment status to refunded
+    // Mark as "to be refunded" — no refund money is recorded here. An admin
+    // completes the refund from Reports by entering the gateway refund ID.
     await supabase.from("payments").update({
-      status: "refunded",
+      status: "refund_pending",
       failure_reason: reason,
       card_verification_status: "rejected",
       updated_at: now,
     }).eq("id", payment.id);
 
-    // Log the refund
     await supabase.from("payment_logs").insert({
       payment_id: payment.id,
-      status: "refunded",
-      message: `Payment refunded: ${reason}`,
-      metadata: { reason, refunded_by: "card_verification_system" },
+      status: "refund_pending",
+      message: `Payment queued for refund (admin action required): ${reason}`,
+      metadata: { reason, refund_queued_by: "card_verification_system" },
     });
 
     // Send email notification
@@ -307,11 +310,11 @@ async function refundPayments(supabase: any, paymentIds: string[], reason: strin
           },
           body: JSON.stringify({
             to: user.email,
-            subject: `Payment Refunded – Card Verification Failed – Ref: ${payment.payment_reference}`,
+            subject: `Payment To Be Refunded – Card Verification Failed – Ref: ${payment.payment_reference}`,
             body: `<p>Dear ${user.first_name} ${user.last_name},</p>
-              <p>Your payment of ₹${parseFloat(String(payment.amount)).toFixed(2)} has been refunded.</p>
+              <p>Your payment of ₹${parseFloat(String(payment.amount)).toFixed(2)} is marked to be refunded.</p>
               <p><strong>Reason:</strong> ${reason}</p>
-              <p>The refund will be processed back to your original payment method.</p>`,
+              <p>The refund will be processed back to your original payment method once it is completed. You will receive a confirmation email when the refund is done.</p>`,
             body_type: "html",
             use_template: true,
           }),

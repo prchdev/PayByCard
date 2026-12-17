@@ -16,6 +16,8 @@ export interface UserRecord {
   created_at: string;
   is_disabled?: boolean;
   is_restricted?: boolean;
+  disabled_reason?: string | null;
+  restricted_reason?: string | null;
   is_email_verified?: boolean;
   is_mobile_verified?: boolean;
 }

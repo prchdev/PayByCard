@@ -847,6 +847,17 @@ export default function ReviewModal({ entry, onClose, onReview, onAccountAction,
                   </div>
                 )}
 
+                {!showReasonInput && user.is_disabled && user.disabled_reason && (
+                  <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-sm text-red-700">
+                    <span className="font-medium">Reason for disabling:</span> {user.disabled_reason}
+                  </div>
+                )}
+                {!showReasonInput && user.is_restricted && user.restricted_reason && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-amber-700">
+                    <span className="font-medium">Reason for restricting:</span> {user.restricted_reason}
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-500 mt-2">
                   Disabled accounts cannot login. Restricted accounts cannot add beneficiaries, bank accounts, or make payments.
                 </p>

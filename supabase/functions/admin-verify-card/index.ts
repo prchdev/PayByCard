@@ -195,6 +195,18 @@ serveAdmin(async (req: Request) => {
       }
     }
 
+    // Immediately release payments held on this now-approved card instead of
+    // waiting for the next poll-stale-payments sweep (which can lag ~10 min).
+    if (action === "approve" && !(newStatus === "third_party" && !thirdPartyAllowed)) {
+      EdgeRuntime.waitUntil(
+        fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/poll-stale-payments`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`, "Content-Type": "application/json" },
+          body: "{}",
+        }).catch((e) => console.error("Release sweep after card approval failed:", e))
+      );
+    }
+
     // Send rejection email to user with reason
     if (action === "reject") {
       EdgeRuntime.waitUntil(

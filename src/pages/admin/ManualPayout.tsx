@@ -520,10 +520,7 @@ export default function ManualPayout() {
                 <option value="card_verification_failed">Card Verification Failed</option>
                 <option value="merchant_kyc_failed">Merchant KYC Failed</option>
                 <option value="on_hold">On Hold</option>
-                <option value="completed">Completed</option>
                 <option value="failed">Failed</option>
-                <option value="cancelled">Transaction Failed</option>
-                <option value="refunded">Refunded</option>
                 <option value="refund_pending">Refund Pending</option>
               </select>
             </div>

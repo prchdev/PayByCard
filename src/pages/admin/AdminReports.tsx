@@ -95,6 +95,7 @@ const STATUS_OPTIONS = [
   { value: 'refund_pending', label: 'Refund Pending' },
   { value: 'cancelled', label: 'Transaction Failed' },
   { value: 'processing', label: 'Processing' },
+  { value: 'pending', label: 'Pending' },
   { value: 'on_hold', label: 'On Hold' },
   { value: 'card_verification_pending', label: 'Card Verification Pending' },
   { value: 'card_verification_failed', label: 'Card Verification Failed' },

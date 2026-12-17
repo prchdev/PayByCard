@@ -129,6 +129,7 @@ export default function MyTransactions() {
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
   const [company, setCompany] = useState<CompanySettings>({} as CompanySettings);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -165,6 +166,7 @@ export default function MyTransactions() {
   const fetchTransactions = async () => {
     try {
       setLoading(true);
+      setFetchError(null);
       const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-user-transactions`, {
         method: 'POST',
         headers: {
@@ -178,8 +180,11 @@ export default function MyTransactions() {
         setTransactions(data.payments || []);
         setTotal(data.total || 0);
         setTotalPages(data.totalPages || 1);
+      } else {
+        setFetchError(data.error || 'Could not load your transactions. Please try again.');
       }
     } catch (_) {
+      setFetchError('Could not reach the server. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -289,7 +294,22 @@ export default function MyTransactions() {
 
           {/* Table */}
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-6">
-            {loading ? (
+            {fetchError ? (
+              <div className="flex flex-col items-center justify-center py-16 px-4">
+                <div className="w-14 h-14 bg-red-50 rounded-full flex items-center justify-center mb-4">
+                  <AlertCircle className="w-7 h-7 text-red-500" />
+                </div>
+                <p className="text-gray-900 font-semibold">Failed to load transactions</p>
+                <p className="text-sm text-gray-500 mt-1 text-center max-w-sm">{fetchError}</p>
+                <button
+                  onClick={fetchTransactions}
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Try Again
+                </button>
+              </div>
+            ) : loading ? (
               <div className="flex flex-col items-center justify-center py-16">
                 <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mb-3" />
                 <p className="text-sm text-gray-500">Loading transactions...</p>

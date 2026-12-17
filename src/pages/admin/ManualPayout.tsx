@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Loader2,
@@ -17,6 +17,7 @@ import {
   Wallet,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   X,
   Download,
   Upload,
@@ -228,6 +229,67 @@ function KycBadge({ payout }: { payout: PayoutRecord }) {
   return <span className="inline-flex items-center gap-1 text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium"><ShieldAlert className="w-3 h-3" />KYC Pending</span>;
 }
 
+const SETTLEMENT_OPTIONS = [
+  { value: 'instant', label: 'Instant' },
+  { value: 't+0', label: 'T+0 Day' },
+  { value: 't+1', label: 'T+1 Day' },
+  { value: 't+2', label: 'T+2 Days' },
+  { value: 't+3', label: 'T+3 Days' },
+  { value: 't+4', label: 'T+4 Days' },
+  { value: 't+5', label: 'T+5 Days' },
+];
+
+function SettlementMultiSelect({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const toggle = (v: string) => {
+    const next = value.includes(v) ? value.filter(x => x !== v) : [...value, v];
+    onChange(next);
+  };
+
+  const label = value.length === 0
+    ? 'All Settlement'
+    : value.length === 1
+      ? SETTLEMENT_OPTIONS.find(o => o.value === value[0])?.label ?? value[0]
+      : `${value.length} settlement options selected`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={`w-full flex items-center justify-between gap-2 border-2 rounded-xl text-sm px-3 py-2 bg-white focus:outline-none transition-all text-left ${open ? 'border-[#8c76f0] ring-2 ring-purple-100' : 'border-gray-300 hover:border-gray-400'}`}
+      >
+        <span className={`truncate ${value.length === 0 ? 'text-gray-500' : 'text-gray-900 font-medium'}`}>{label}</span>
+        <ChevronDown className={`w-4 h-4 text-gray-400 flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border-2 border-gray-200 rounded-xl shadow-xl max-h-64 overflow-y-auto">
+          <label className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 cursor-pointer border-b border-gray-100">
+            <input type="checkbox" checked={value.length === 0} onChange={() => onChange([])} className="rounded accent-[#8c76f0] w-3.5 h-3.5" />
+            <span className="text-sm text-gray-700 font-medium">All Settlement</span>
+          </label>
+          {SETTLEMENT_OPTIONS.map(o => (
+            <label key={o.value} className="flex items-center gap-2.5 px-3 py-2 hover:bg-purple-50 cursor-pointer">
+              <input type="checkbox" checked={value.includes(o.value)} onChange={() => toggle(o.value)} className="rounded accent-[#8c76f0] w-3.5 h-3.5" />
+              <span className="text-sm text-gray-700">{o.label}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ManualPayout() {
   const navigate = useNavigate();
   const { loading: permLoading, canEdit } = useAdminPermission('manual-payout');
@@ -255,7 +317,7 @@ export default function ManualPayout() {
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [settlementFilter, setSettlementFilter] = useState('');
+  const [settlementFilters, setSettlementFilters] = useState<string[]>([]);
 
   const adminId = sessionStorage.getItem('adminId') ?? localStorage.getItem('adminId');
 
@@ -399,9 +461,11 @@ export default function ManualPayout() {
     const matchesDateFrom = !dateFrom || createdDate >= new Date(dateFrom + 'T00:00:00');
     const matchesDateTo = !dateTo || createdDate <= new Date(dateTo + 'T23:59:59');
     const rawSettlement = (p.settlement_time || '').toLowerCase();
-    const matchesSettlement = !settlementFilter ||
-      (settlementFilter === 'instant' && (rawSettlement === 'instant' || rawSettlement === 't+0')) ||
-      rawSettlement === settlementFilter.toLowerCase();
+    const matchesSettlement = settlementFilters.length === 0 ||
+      settlementFilters.some(v =>
+        (v === 'instant' && (rawSettlement === 'instant' || rawSettlement === 't+0')) ||
+        rawSettlement === v
+      );
     return matchesSearch && matchesStatus && matchesDateFrom && matchesDateTo && matchesSettlement;
   });
 
@@ -524,21 +588,8 @@ export default function ManualPayout() {
                 <option value="refund_pending">To Be Refunded</option>
               </select>
             </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={settlementFilter}
-                onChange={e => { setSettlementFilter(e.target.value); setPage(1); }}
-                className="border-2 border-gray-300 rounded-xl px-3 py-2 focus:border-[#8c76f0] focus:outline-none bg-white text-sm text-gray-700"
-              >
-                <option value="">All Settlement</option>
-                <option value="instant">Instant</option>
-                <option value="T+0">T+0 Day</option>
-                <option value="T+1">T+1 Day</option>
-                <option value="T+2">T+2 Days</option>
-                <option value="T+3">T+3 Days</option>
-                <option value="T+4">T+4 Days</option>
-                <option value="T+5">T+5 Days</option>
-              </select>
+            <div className="flex items-center gap-2 w-full sm:w-52">
+              <SettlementMultiSelect value={settlementFilters} onChange={v => { setSettlementFilters(v); setPage(1); }} />
             </div>
             <div className="flex items-center gap-1.5">
               <input

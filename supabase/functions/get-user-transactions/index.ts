@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-// Deploy 2026-12-17: session-aware build (serveUser) with x-pbc-* CORS headers.
+// Deploy 2026-12-18: redeployed session-aware build (serveUser) with x-pbc-* CORS headers.
 
 import { serveUser } from "../_shared/session.ts";
 const corsHeaders = {

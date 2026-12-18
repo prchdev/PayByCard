@@ -222,12 +222,26 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
-  // Internal-only: triggered by poll-stale-payments and admin tooling.
+  // Internal-only: triggered by the poller, the dedicated rewards cron, or
+  // admin tooling. The cron presents a shared secret checked against app_config.
   if (!isInternalCall(req)) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    const presented = req.headers.get("x-pbc-cron-secret") || "";
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    const { data: secretRow } = await supabase
+      .from("app_config")
+      .select("value")
+      .eq("key", "rewards_cron_secret")
+      .maybeSingle();
+    const valid = !!secretRow && secretRow.value === presented && presented !== "";
+    if (!valid) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
   }
 
   try {

@@ -40,10 +40,10 @@ serveUser(async (req: Request) => {
       .eq("status", "active")
       .lt("expiry_date", nowIso);
 
-    const [rewardsRes, settingsRes] = await Promise.all([
+    const [rewardsRes, settingsRes, redemptionsRes] = await Promise.all([
       supabase
         .from("user_rewards")
-        .select("id, type, purpose, amount, status, received_on, expiry_date, redeemed_at, redeem_batch_id")
+        .select("id, type, purpose, amount, used_amount, status, received_on, expiry_date, redeemed_at, redeem_batch_id, gift_card_details, gift_card_delivered_at")
         .eq("user_id", userId)
         .order("received_on", { ascending: false })
         .limit(500),
@@ -52,6 +52,12 @@ serveUser(async (req: Request) => {
         .select("redeem_enabled, min_redeem_amount, welcome_enabled, referral_enabled")
         .eq("id", "singleton")
         .maybeSingle(),
+      supabase
+        .from("reward_redemptions")
+        .select("id, amount, status, gift_card_details, gift_card_delivered_at, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(200),
     ]);
 
     if (rewardsRes.error) {
@@ -63,45 +69,36 @@ serveUser(async (req: Request) => {
 
     const rewards = rewardsRes.data || [];
     const settings = settingsRes.data;
+    const redemptions = redemptionsRes.data || [];
 
     const active = rewards.filter((r: any) => r.status === "active");
-    const activeTotal = active.reduce((sum: number, r: any) => sum + Number(r.amount), 0);
+    // Only the un-consumed part of a partially used reward counts as balance.
+    const activeTotal = active.reduce(
+      (sum: number, r: any) => sum + Math.max(0, Number(r.amount) - Number(r.used_amount ?? 0)),
+      0
+    );
 
     const canRedeem = !!settings?.redeem_enabled && activeTotal >= Number(settings?.min_redeem_amount ?? 0);
 
-    // Group redeemed rewards by batch so a single redemption shows as one row.
-    const redemptionRows: any[] = [];
-    const batchMap = new Map<string, any>();
-    for (const r of rewards.filter((x: any) => x.status === "redeemed")) {
-      const key = r.redeem_batch_id || r.id;
-      const existing = batchMap.get(key);
-      if (existing) {
-        existing.amount = Number(existing.amount) + Number(r.amount);
-        existing.count = (existing.count || 1) + 1;
-      } else {
-        batchMap.set(key, {
-          id: r.id,
-          amount: Number(r.amount),
-          count: 1,
-          received_on: r.received_on,
-          redeemed_at: r.redeemed_at,
-          redeem_batch_id: r.redeem_batch_id,
-          type: r.type,
-          purpose: r.purpose,
-        });
-        redemptionRows.push(batchMap.get(key));
-      }
-    }
+    const expired = rewards.filter((x: any) => x.status === "expired");
+    const used = rewards.filter((x: any) => x.status === "used");
+    const claimedCount = expired.length + used.length;
+    const claimedTotal =
+      expired.reduce((s: number, x: any) => s + Number(x.amount), 0) +
+      used.reduce((s: number, x: any) => s + Number(x.amount), 0);
 
     return new Response(
       JSON.stringify({
         totals: {
           activeCount: active.length,
           activeTotal,
-          expiredCount: rewards.filter((r: any) => r.status === "expired").length,
-          expiredTotal: rewards.filter((r: any) => r.status === "expired").reduce((s: number, r: any) => s + Number(r.amount), 0),
-          redeemedCount: redemptionRows.length,
-          redeemedTotal: redemptionRows.reduce((s: number, r: any) => s + r.amount, 0),
+          claimedCount,
+          claimedTotal,
+          // Kept for backwards compatibility with the admin summary page.
+          expiredCount: expired.length,
+          expiredTotal: expired.reduce((s: number, r: any) => s + Number(r.amount), 0),
+          redeemedCount: redemptions.length,
+          redeemedTotal: redemptions.reduce((s: number, r: any) => s + Number(r.amount), 0),
         },
         redeem: settings
           ? {
@@ -112,21 +109,31 @@ serveUser(async (req: Request) => {
           : { enabled: false, minRedeemAmount: 0, canRedeem: false },
         rewards: {
           active: active.map((r: any) => ({
-            id: r.id, amount: Number(r.amount), purpose: r.purpose, type: r.type,
+            id: r.id, amount: Math.max(0, Number(r.amount) - Number(r.used_amount ?? 0)),
+            purpose: r.purpose, type: r.type,
             receivedOn: r.received_on, expiryDate: r.expiry_date,
           })),
-          expired: rewards
-            .filter((r: any) => r.status === "expired")
-            .map((r: any) => ({
+          claimed: [
+            ...expired.map((r: any) => ({
+              id: r.id, amount: Number(r.amount), purpose: r.purpose, type: r.type,
+              receivedOn: r.received_on, expiryDate: r.expiry_date, usedOn: null,
+              state: "expired" as const,
+            })),
+            ...used.map((r: any) => ({
               id: r.id, amount: Number(r.amount), purpose: r.purpose, type: r.type,
               receivedOn: r.received_on, expiryDate: r.expiry_date,
+              usedOn: r.redeemed_at || null,
+              state: "used" as const,
             })),
-          redemption: redemptionRows
-            .sort((a: any, b: any) => new Date(b.redeemed_at || 0).getTime() - new Date(a.redeemed_at || 0).getTime())
-            .map((r: any) => ({
-              id: r.id, amount: r.amount, purpose: r.purpose, type: r.type, count: r.count,
-              receivedOn: r.received_on, redeemedAt: r.redeemed_at,
-            })),
+          ],
+          redemption: redemptions.map((r: any) => ({
+            id: r.id, amount: Number(r.amount),
+            delivered: r.status === "delivered",
+            giftCardDetails: r.gift_card_details || null,
+            deliveredAt: r.gift_card_delivered_at || null,
+            receivedOn: r.created_at,
+            redeemedAt: r.created_at,
+          })),
         },
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }

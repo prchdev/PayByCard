@@ -12,6 +12,8 @@ import {
   Users,
   Repeat,
   BadgeCheck,
+  CreditCard,
+  PackageCheck,
 } from 'lucide-react';
 import { useDashboardContext } from '../hooks/useDashboardContext';
 
@@ -22,18 +24,26 @@ interface RewardRow {
   type: string;
   receivedOn: string;
   expiryDate?: string;
-  redeemedAt?: string;
-  count?: number;
+  usedOn?: string | null;
+  state?: 'expired' | 'used';
+}
+
+interface RedemptionRow {
+  id: string;
+  amount: number;
+  delivered: boolean;
+  giftCardDetails: string | null;
+  deliveredAt?: string | null;
+  receivedOn: string;
+  redeemedAt: string;
 }
 
 interface RewardsData {
   totals: {
     activeCount: number;
     activeTotal: number;
-    expiredCount: number;
-    expiredTotal: number;
-    redeemedCount: number;
-    redeemedTotal: number;
+    claimedCount: number;
+    claimedTotal: number;
   };
   redeem: {
     enabled: boolean;
@@ -42,10 +52,13 @@ interface RewardsData {
   };
   rewards: {
     active: RewardRow[];
-    expired: RewardRow[];
-    redemption: RewardRow[];
+    claimed: RewardRow[];
+    redemption: RedemptionRow[];
   };
 }
+
+// Redemption amounts must be whole multiples of 100 (server enforces too).
+const REDEEM_STEP = 100;
 
 function fmt(amount: number) {
   return amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -78,9 +91,13 @@ export default function MyRewards() {
   const [data, setData] = useState<RewardsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'active' | 'expired' | 'redemption'>('active');
+  const [tab, setTab] = useState<'active' | 'claimed' | 'redemption'>('active');
   const [redeeming, setRedeeming] = useState(false);
   const [redeemMessage, setRedeemMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Redeem amount modal
+  const [showRedeemModal, setShowRedeemModal] = useState(false);
+  const [redeemAmount, setRedeemAmount] = useState('');
 
   useEffect(() => {
     if (!userId) navigate('/login', { replace: true });
@@ -116,8 +133,28 @@ export default function MyRewards() {
     fetchRewards();
   }, [fetchRewards]);
 
-  const handleRedeem = async () => {
-    if (!data?.redeem.canRedeem || redeeming) return;
+  const openRedeemModal = () => {
+    setRedeemAmount('');
+    setRedeemMessage(null);
+    setShowRedeemModal(true);
+  };
+
+  const submitRedeem = async () => {
+    if (redeeming) return;
+    const value = Math.floor(Number(redeemAmount));
+    if (!Number.isFinite(value) || value <= 0 || value % REDEEM_STEP !== 0) {
+      setRedeemMessage({ type: 'error', text: 'Please enter a whole amount in multiples of 100 (e.g. 1,000 / 1,100 / 2,000 / 5,000).' });
+      return;
+    }
+    if (data && value > data.totals.activeTotal) {
+      setRedeemMessage({ type: 'error', text: `The amount cannot exceed your active balance of ₹${fmt(data.totals.activeTotal)}.` });
+      return;
+    }
+    if (data && value < data.redeem.minRedeemAmount) {
+      setRedeemMessage({ type: 'error', text: `You need at least ₹${fmt(data.redeem.minRedeemAmount)} to redeem.` });
+      return;
+    }
+
     setRedeeming(true);
     setRedeemMessage(null);
     try {
@@ -128,14 +165,15 @@ export default function MyRewards() {
           'Content-Type': 'application/json',
           'x-pbc-session': sessionStorage.getItem('pbc_session') || localStorage.getItem('pbc_session') || '',
         },
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ userId, amount: value }),
       });
       const json = await res.json();
       if (res.ok && json.success) {
         setRedeemMessage({
           type: 'success',
-          text: `Successfully redeemed ₹${fmt(json.redeemedTotal)} across ${json.redeemedCount} reward${json.redeemedCount !== 1 ? 's' : ''}.`,
+          text: `Successfully redeemed ₹${fmt(json.redeemedTotal)}. Your gift card details will appear in the Redemption tab once delivered.`,
         });
+        setShowRedeemModal(false);
         await fetchRewards();
         setTab('redemption');
       } else {
@@ -151,13 +189,18 @@ export default function MyRewards() {
   if (!userId) return null;
 
   const totals = data?.totals;
-  const rows =
+  const rows: RewardRow[] =
     tab === 'active' ? data?.rewards.active ?? [] :
-    tab === 'expired' ? data?.rewards.expired ?? [] :
-    data?.rewards.redemption ?? [];
+    tab === 'claimed' ? data?.rewards.claimed ?? [] :
+    [];
+  const redemptionRows = data?.rewards.redemption ?? [];
 
   const redeemDisabled = !data?.redeem.enabled || !data?.redeem.canRedeem;
   const remainingToRedeem = data ? Math.max(0, data.redeem.minRedeemAmount - (totals?.activeTotal ?? 0)) : 0;
+
+  const entered = Math.floor(Number(redeemAmount));
+  const amountValid = Number.isFinite(entered) && entered > 0 && entered % REDEEM_STEP === 0
+    && data && entered <= data.totals.activeTotal && entered >= data.redeem.minRedeemAmount;
 
   return (
     <main className="flex-1 px-4 sm:px-6 lg:px-8 py-8 min-w-0">
@@ -195,14 +238,14 @@ export default function MyRewards() {
               </div>
               <div className="flex flex-col items-stretch md:items-end gap-2">
                 <button
-                  onClick={handleRedeem}
-                  disabled={redeemDisabled || redeeming}
+                  onClick={openRedeemModal}
+                  disabled={redeemDisabled}
                   title={
                     !data?.redeem.enabled
                       ? 'Redemption is currently disabled'
                       : !data?.redeem.canRedeem
                       ? `You need ₹${fmt(data.redeem.minRedeemAmount)} in active rewards to redeem`
-                      : 'Redeem all active rewards'
+                      : 'Redeem a chosen amount from your active rewards'
                   }
                   className="flex items-center justify-center gap-2 px-8 py-3 bg-gradient-to-r from-[#8c76f0] to-[#7c63e0] text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -224,7 +267,7 @@ export default function MyRewards() {
               </div>
             </div>
 
-            {redeemMessage && (
+            {redeemMessage && !showRedeemModal && (
               <div className={`mt-4 p-4 rounded-xl border-2 flex items-start gap-3 ${
                 redeemMessage.type === 'success' ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'
               }`}>
@@ -243,8 +286,8 @@ export default function MyRewards() {
             <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
               {([
                 ['active', 'Active', totals?.activeCount ?? 0],
-                ['expired', 'Expired', totals?.expiredCount ?? 0],
-                ['redemption', 'Redemption', totals?.redeemedCount ?? 0],
+                ['claimed', 'Claimed/Expired', totals?.claimedCount ?? 0],
+                ['redemption', 'Redemption', redemptionRows.length],
               ] as const).map(([key, label, count]) => (
                 <button
                   key={key}
@@ -253,7 +296,7 @@ export default function MyRewards() {
                     tab === key ? 'bg-white text-[#8c76f0] shadow-sm border-2 border-[#8c76f0]' : 'text-gray-600 hover:text-gray-900 border-2 border-transparent'
                   }`}
                 >
-                  {key === 'active' ? <Clock className="w-4 h-4" /> : key === 'expired' ? <AlertCircle className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
+                  {key === 'active' ? <Clock className="w-4 h-4" /> : key === 'claimed' ? <AlertCircle className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
                   {label}
                   <span className="text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded-full">{count}</span>
                 </button>
@@ -268,63 +311,184 @@ export default function MyRewards() {
           </div>
 
           {/* Table */}
-          <div className="bg-white rounded-2xl border-2 border-gray-300 overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b-2 border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide bg-gray-50">
-                    <th className="px-6 py-3">Amount</th>
-                    <th className="px-6 py-3">
-                      {tab === 'redemption' ? 'Redeemed On' : 'Received On'}
-                    </th>
-                    <th className="px-6 py-3">Purpose</th>
-                    <th className="px-6 py-3">{tab === 'redemption' ? 'Redeemed' : 'Expiry Date'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-6 py-12 text-center text-gray-400">
-                        <Gift className="w-10 h-10 mx-auto mb-3 text-gray-300" />
-                        No {tab} rewards {tab === 'redemption' ? 'yet' : 'right now'}.
-                      </td>
+          {tab === 'redemption' ? (
+            <div className="bg-white rounded-2xl border-2 border-gray-300 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b-2 border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide bg-gray-50">
+                      <th className="px-6 py-3">Amount</th>
+                      <th className="px-6 py-3">Redeemed On</th>
+                      <th className="px-6 py-3">Gift Card Details</th>
+                      <th className="px-6 py-3">Delivered</th>
                     </tr>
-                  ) : (
-                    rows
-                      .slice()
-                      .sort((a, b) => new Date(
-                        tab === 'redemption' ? (b.redeemedAt || 0) : (b.receivedOn || 0)
-                      ).getTime() - new Date(
-                        tab === 'redemption' ? (a.redeemedAt || 0) : (a.receivedOn || 0)
-                      ).getTime())
-                      .map((r) => (
-                        <tr key={r.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                          <td className="px-6 py-3 font-semibold text-gray-900">₹{fmt(r.amount)}</td>
-                          <td className="px-6 py-3 text-gray-600">{fmtDate(tab === 'redemption' ? r.redeemedAt : r.receivedOn)}</td>
-                          <td className="px-6 py-3">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <TypeBadge type={r.type} />
-                              <span className="text-gray-800">
-                                {r.purpose}
-                                {r.count && r.count > 1 ? (
-                                  <span className="text-xs text-gray-500 ml-1">({r.count} rewards combined)</span>
-                                ) : null}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-3 text-gray-600">
-                            {tab === 'redemption'
-                              ? <span className="text-green-700 font-medium flex items-center gap-1"><CheckCircle className="w-3.5 h-3.5" />Yes</span>
-                              : fmtDate(r.expiryDate)}
-                          </td>
-                        </tr>
-                      ))
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {redemptionRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-6 py-12 text-center text-gray-400">
+                          <Gift className="w-10 h-10 mx-auto mb-3 text-gray-300" />
+                          No redemptions yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      redemptionRows
+                        .slice()
+                        .sort((a, b) => new Date(b.redeemedAt || 0).getTime() - new Date(a.redeemedAt || 0).getTime())
+                        .map((r) => (
+                          <tr key={r.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-3 font-semibold text-gray-900">₹{fmt(r.amount)}</td>
+                            <td className="px-6 py-3 text-gray-600">{fmtDate(r.redeemedAt)}</td>
+                            <td className="px-6 py-3 text-gray-800 max-w-xs break-words">
+                              {r.delivered && r.giftCardDetails ? (
+                                <span className="flex items-start gap-1.5">
+                                  <CreditCard className="w-4 h-4 text-[#8c76f0] flex-shrink-0 mt-0.5" />
+                                  {r.giftCardDetails}
+                                </span>
+                              ) : (
+                                <span className="text-gray-400 italic">Awaiting gift card details</span>
+                              )}
+                            </td>
+                            <td className="px-6 py-3">
+                              {r.delivered ? (
+                                <span className="text-green-700 font-medium flex items-center gap-1">
+                                  <PackageCheck className="w-3.5 h-3.5" />Yes
+                                </span>
+                              ) : (
+                                <span className="text-amber-700 font-medium">Pending</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border-2 border-gray-300 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b-2 border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide bg-gray-50">
+                      <th className="px-6 py-3">Amount</th>
+                      <th className="px-6 py-3">Received On</th>
+                      <th className="px-6 py-3">Purpose</th>
+                      <th className="px-6 py-3">{tab === 'claimed' ? 'Used/Expired On' : 'Expiry Date'}</th>
+                      {tab === 'claimed' && <th className="px-6 py-3">Status</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={tab === 'claimed' ? 5 : 4} className="px-6 py-12 text-center text-gray-400">
+                          <Gift className="w-10 h-10 mx-auto mb-3 text-gray-300" />
+                          No {tab} rewards right now.
+                        </td>
+                      </tr>
+                    ) : (
+                      rows
+                        .slice()
+                        .sort((a, b) => new Date(
+                          tab === 'claimed' ? (b.usedOn || b.expiryDate || 0) : (b.receivedOn || 0)
+                        ).getTime() - new Date(
+                          tab === 'claimed' ? (a.usedOn || a.expiryDate || 0) : (a.receivedOn || 0)
+                        ).getTime())
+                        .map((r) => (
+                          <tr key={r.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-3 font-semibold text-gray-900">₹{fmt(r.amount)}</td>
+                            <td className="px-6 py-3 text-gray-600">{fmtDate(r.receivedOn)}</td>
+                            <td className="px-6 py-3">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <TypeBadge type={r.type} />
+                                <span className="text-gray-800">{r.purpose}</span>
+                              </div>
+                            </td>
+                            <td className="px-6 py-3 text-gray-600">
+                              {tab === 'claimed' ? fmtDate(r.usedOn || r.expiryDate) : fmtDate(r.expiryDate)}
+                            </td>
+                            {tab === 'claimed' && (
+                              <td className="px-6 py-3">
+                                {r.state === 'used' ? (
+                                  <span className="text-[#8c76f0] font-medium">Used</span>
+                                ) : (
+                                  <span className="text-gray-500">Expired</span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Redeem Amount Modal */}
+      {showRedeemModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-2xl border-2 border-gray-300 w-full max-w-md p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-r from-purple-50 to-violet-50 rounded-xl flex items-center justify-center">
+                <IndianRupee className="w-5 h-5 text-[#8c76f0]" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Redeem Rewards</h2>
+                <p className="text-xs text-gray-500">Enter the amount you want to redeem</p>
+              </div>
+            </div>
+
+            <div className="mb-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Redemption Amount (₹)</label>
+              <div className="relative">
+                <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="number"
+                  min={data?.redeem.minRedeemAmount ?? 0}
+                  step={REDEEM_STEP}
+                  value={redeemAmount}
+                  onChange={(e) => setRedeemAmount(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') submitRedeem(); }}
+                  className="w-full pl-9 pr-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-[#8c76f0] focus:ring-4 focus:ring-purple-50 outline-none transition-all"
+                  placeholder="e.g. 1000"
+                  autoFocus
+                />
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                Must be a multiple of 100. Active balance: <span className="font-semibold text-gray-700">₹{fmt(totals?.activeTotal ?? 0)}</span>
+                {data?.redeem.minRedeemAmount ? <> — minimum: <span className="font-semibold text-gray-700">₹{fmt(data.redeem.minRedeemAmount)}</span></> : null}
+              </p>
+            </div>
+
+            {redeemMessage?.type === 'error' && (
+              <div className="mt-3 p-3 rounded-xl border-2 border-red-300 bg-red-50 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                <p className="text-sm font-medium text-red-900">{redeemMessage.text}</p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => { setShowRedeemModal(false); setRedeemMessage(null); }}
+                disabled={redeeming}
+                className="px-5 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitRedeem}
+                disabled={redeeming || !amountValid}
+                className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-[#8c76f0] to-[#7c63e0] text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : <BadgeCheck className="w-4 h-4" />}
+                Confirm Redeem
+              </button>
             </div>
           </div>
-        </>
+        </div>
       )}
     </main>
   );

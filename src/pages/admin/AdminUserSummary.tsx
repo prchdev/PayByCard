@@ -754,6 +754,7 @@ export default function AdminUserSummary() {
                               <td className="py-2 pr-4">
                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
                                   r.status === 'active' ? 'bg-green-100 text-green-700' :
+                                  r.status === 'used' ? 'bg-purple-100 text-purple-700' :
                                   r.status === 'expired' ? 'bg-gray-100 text-gray-600' : 'bg-blue-100 text-blue-700'
                                 }`}>{r.status.charAt(0).toUpperCase() + r.status.slice(1)}</span>
                               </td>

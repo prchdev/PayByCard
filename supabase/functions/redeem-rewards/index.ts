@@ -9,6 +9,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, x-pbc-session, x-pbc-admin-session",
 };
 
+const json = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
 serveUser(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -17,12 +20,7 @@ serveUser(async (req: Request) => {
   try {
     const body = await req.json();
     const userId = body.userId;
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    if (!userId) return json({ error: "Unauthorized" }, 401);
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -38,10 +36,7 @@ serveUser(async (req: Request) => {
       .maybeSingle();
 
     if (!userRow || userRow.is_disabled || userRow.is_restricted) {
-      return new Response(
-        JSON.stringify({ error: "Your account cannot redeem rewards. Please contact support.", code: "ACCOUNT_RESTRICTED" }),
-        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return json({ error: "Your account cannot redeem rewards. Please contact support.", code: "ACCOUNT_RESTRICTED" }, 403);
     }
 
     // Fresh settings read — never cache redemption rules.
@@ -52,10 +47,17 @@ serveUser(async (req: Request) => {
       .maybeSingle();
 
     if (!settings?.redeem_enabled) {
-      return new Response(
-        JSON.stringify({ error: "Redemption is currently disabled. Please try again later." }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return json({ error: "Redemption is currently disabled. Please try again later." }, 400);
+    }
+
+    // Validate the requested amount: whole rupees in multiples of 100
+    // (1000, 1100, 1200, 2000, 2500, 5000, ...).
+    const amount = Math.floor(Number(body.amount));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return json({ error: "Please enter a valid redemption amount." }, 400);
+    }
+    if (amount % 100 !== 0) {
+      return json({ error: "The redemption amount must be a whole multiple of 100 (e.g. 1,000 / 1,100 / 2,000 / 5,000)." }, 400);
     }
 
     const nowIso = new Date().toISOString();
@@ -68,69 +70,115 @@ serveUser(async (req: Request) => {
       .eq("status", "active")
       .lt("expiry_date", nowIso);
 
+    // Oldest rewards are consumed first (FIFO).
     const { data: activeRewards, error: fetchErr } = await supabase
       .from("user_rewards")
-      .select("id, amount")
+      .select("id, amount, used_amount")
       .eq("user_id", userId)
-      .eq("status", "active");
+      .eq("status", "active")
+      .order("received_on", { ascending: true });
 
-    if (fetchErr) {
-      return new Response(JSON.stringify({ error: "Failed to load rewards" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    if (fetchErr) return json({ error: "Failed to load rewards" }, 500);
 
-    const activeTotal = (activeRewards || []).reduce((s: number, r: any) => s + Number(r.amount), 0);
+    const rows = (activeRewards || []).map((r: any) => ({
+      id: r.id as string,
+      remaining: Number(r.amount) - Number(r.used_amount ?? 0),
+    }));
+    const activeTotal = rows.reduce((s, r) => s + Math.max(0, r.remaining), 0);
     const minRedeem = Number(settings.min_redeem_amount ?? 0);
 
     if (activeTotal < minRedeem) {
-      return new Response(
-        JSON.stringify({ error: `You need at least ₹${minRedeem.toLocaleString("en-IN")} in active rewards to redeem.` }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return json({ error: `You need at least ₹${minRedeem.toLocaleString("en-IN")} in active rewards to redeem.` }, 400);
+    }
+    if (amount > activeTotal) {
+      return json({ error: `The redemption amount cannot exceed your active balance of ₹${activeTotal.toLocaleString("en-IN")}.` }, 400);
+    }
+    if (amount < minRedeem) {
+      return json({ error: `You need at least ₹${minRedeem.toLocaleString("en-IN")} in active rewards to redeem.` }, 400);
     }
 
-    // Claim atomically: only rows still active are updated. Concurrent requests
-    // cannot double-redeem because the second run's update matches zero rows.
+    // Create the redemption record first; its id is the batch id stamped onto
+    // every consumed reward row.
     const batchId = crypto.randomUUID();
-    const rewardIds = (activeRewards || []).map((r: any) => r.id);
-
-    const { data: claimed, error: claimErr } = await supabase
-      .from("user_rewards")
-      .update({
-        status: "redeemed",
-        redeemed_at: nowIso,
-        redeem_batch_id: batchId,
-      })
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .in("id", rewardIds)
-      .select("id, amount");
-
-    if (claimErr || !claimed || claimed.length === 0) {
-      return new Response(
-        JSON.stringify({ error: "Could not redeem rewards. Please try again." }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    const { error: redErr } = await supabase
+      .from("reward_redemptions")
+      .insert({ id: batchId, user_id: userId, amount, status: "pending" });
+    if (redErr) {
+      console.error("reward_redemptions insert failed:", redErr);
+      return json({ error: "Could not record the redemption. Please try again." }, 500);
     }
 
-    const redeemedTotal = claimed.reduce((s: number, r: any) => s + Number(r.amount), 0);
+    // FIFO consumption: fully-used rewards become status "used"; a partially
+    // used reward keeps status "active" with its remaining amount. Each row
+    // update claims only rows still active, so concurrent requests cannot
+    // double-consume.
+    let remainingToConsume = amount;
+    let consumed = 0;
+    for (const row of rows) {
+      if (remainingToConsume <= 0) break;
+      if (row.remaining <= 0) continue;
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        redeemedTotal,
-        redeemedCount: claimed.length,
-        batchId,
-      }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+      const take = Math.min(row.remaining, remainingToConsume);
+
+      if (take === row.remaining) {
+        // Fully consumed.
+        const { data: claimed, error: claimErr } = await supabase
+          .from("user_rewards")
+          .update({
+            status: "used",
+            used_amount: Number(row.amount),
+            redeem_batch_id: batchId,
+          })
+          .eq("id", row.id)
+          .eq("status", "active")
+          .eq("used_amount", Number(row.amount) - row.remaining)
+          .select("id");
+        if (claimErr || !claimed || claimed.length === 0) {
+          // Row changed concurrently — stop and refund nothing: remaining
+          // consumption stops here, keeping totals consistent.
+          console.error("claim failed for reward", row.id, claimErr);
+          break;
+        }
+      } else {
+        // Partially consumed.
+        const newUsedAmount = Number(row.amount) - (row.remaining - take);
+        const { data: claimed, error: claimErr } = await supabase
+          .from("user_rewards")
+          .update({ used_amount: newUsedAmount, redeem_batch_id: batchId })
+          .eq("id", row.id)
+          .eq("status", "active")
+          .eq("used_amount", Number(row.amount) - row.remaining)
+          .select("id");
+        if (claimErr || !claimed || claimed.length === 0) {
+          console.error("partial claim failed for reward", row.id, claimErr);
+          break;
+        }
+      }
+
+      consumed += take;
+      remainingToConsume -= take;
+    }
+
+    if (consumed <= 0) {
+      // Nothing was consumed (everything changed concurrently). Remove the
+      // empty redemption record so no pending row is left behind.
+      await supabase.from("reward_redemptions").delete().eq("id", batchId);
+      return json({ error: "Could not redeem rewards. Please try again." }, 500);
+    }
+
+    // Keep the redemption record in sync with what was actually consumed.
+    await supabase
+      .from("reward_redemptions")
+      .update({ amount: consumed })
+      .eq("id", batchId);
+
+    return json({
+      success: true,
+      redeemedTotal: consumed,
+      batchId,
+    });
   } catch (error) {
     console.error("redeem-rewards error:", error);
-    return new Response(
-      JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    return json({ error: "An unexpected error occurred. Please try again." }, 500);
   }
 });

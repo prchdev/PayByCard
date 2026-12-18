@@ -10,9 +10,13 @@ import {
   Users,
   Repeat,
   IndianRupee,
+  Download,
+  Upload,
+  CreditCard,
 } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAdminPermission } from './useAdminPermission';
+import { downloadCsv } from '../../utils/csvExport';
 
 interface RewardsSettings {
   welcome_enabled: boolean;
@@ -52,6 +56,19 @@ interface PaymentOption {
   id: string;
   category_name: string;
   is_enabled: boolean;
+}
+
+interface RedemptionRecord {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  mobile: string;
+  amount: number;
+  status: string;
+  giftCardDetails: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
 }
 
 function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -101,6 +118,18 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 const inputCls = "w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-[#8c76f0] focus:ring-4 focus:ring-purple-50 outline-none transition-all";
+
+function fmtAmt(amount: number) {
+  return amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtDt(iso: string | null | undefined) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true,
+  });
+}
 
 export default function RewardsSettings() {
   const navigate = useNavigate();
@@ -197,6 +226,90 @@ export default function RewardsSettings() {
   const togglePaymentOption = (name: string) => {
     const list = settings.referral_payment_options || [];
     update('referral_payment_options', list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
+  };
+
+  // Redeem details download + gift card upload
+  const [redemptions, setRedemptions] = useState<RedemptionRecord[]>([]);
+  const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+  const [uploadTarget, setUploadTarget] = useState<RedemptionRecord | null>(null);
+  const [giftCardInput, setGiftCardInput] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  const fetchRedemptions = async () => {
+    setRedemptionsLoading(true);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-get-redemptions`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+            'x-pbc-admin-session': sessionStorage.getItem('pbc_admin_session') || localStorage.getItem('pbc_admin_session') || '',
+          },
+          body: JSON.stringify({ adminId }),
+        }
+      );
+      const data = await response.json();
+      if (response.ok) {
+        setRedemptions(data.redemptions || []);
+        return data.redemptions || [];
+      }
+      setMessage({ type: 'error', text: data.error || 'Failed to load redeem details' });
+    } catch {
+      setMessage({ type: 'error', text: 'An error occurred while loading redeem details' });
+    } finally {
+      setRedemptionsLoading(false);
+    }
+    return [];
+  };
+
+  const handleDownloadRedemptions = async () => {
+    const rows = await fetchRedemptions();
+    if (rows.length === 0 && redemptionsLoading) return;
+    downloadCsv(
+      `redeem-details-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['First Name', 'Last Name', 'Email', 'Mobile Number', 'Redeem Amount'],
+      rows.map((r: RedemptionRecord) => [
+        r.firstName,
+        r.lastName,
+        r.email,
+        r.mobile,
+        r.amount.toFixed(2),
+      ])
+    );
+  };
+
+  const handleUploadGiftCard = async () => {
+    if (!uploadTarget || uploading) return;
+    setUploading(true);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-upload-gift-card`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+            'x-pbc-admin-session': sessionStorage.getItem('pbc_admin_session') || localStorage.getItem('pbc_admin_session') || '',
+          },
+          body: JSON.stringify({ adminId, redemptionId: uploadTarget.id, giftCardDetails: giftCardInput }),
+        }
+      );
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setMessage({ type: 'success', text: 'Gift card details saved and marked as delivered' });
+        setUploadTarget(null);
+        setGiftCardInput('');
+        fetchRedemptions();
+      } else {
+        setMessage({ type: 'error', text: data.error || 'Failed to upload gift card details' });
+      }
+    } catch {
+      setMessage({ type: 'error', text: 'An error occurred while uploading gift card details' });
+    } finally {
+      setUploading(false);
+    }
   };
 
   if (permLoading) return null;
@@ -442,6 +555,77 @@ export default function RewardsSettings() {
           </div>
         </SectionCard>
 
+        {/* Section 4: Redeem Details & Gift Card Delivery */}
+        <SectionCard icon={CreditCard} title="Redeem Details & Gift Card Delivery" subtitle="Download redeemed rewards and deliver gift cards to users">
+          <div className="flex flex-wrap gap-3 mb-6">
+            <button
+              onClick={handleDownloadRedemptions}
+              disabled={redemptionsLoading}
+              className="flex items-center gap-2 px-5 py-2.5 border-2 border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:border-[#8c76f0] hover:text-[#8c76f0] transition-colors disabled:opacity-50"
+            >
+              {redemptionsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Download Redeem Details
+            </button>
+            <button
+              onClick={fetchRedemptions}
+              disabled={redemptionsLoading}
+              className="flex items-center gap-2 px-5 py-2.5 border-2 border-gray-300 rounded-xl text-sm font-semibold text-gray-700 hover:border-[#8c76f0] hover:text-[#8c76f0] transition-colors disabled:opacity-50"
+            >
+              {redemptionsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Gift className="w-4 h-4" />}
+              Upload Rewards Card Details
+            </button>
+          </div>
+
+          {redemptions.length > 0 ? (
+            <div className="overflow-x-auto border-2 border-gray-200 rounded-xl">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b-2 border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide bg-gray-50">
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Mobile</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Redeemed On</th>
+                    <th className="px-4 py-3">Gift Card</th>
+                    <th className="px-4 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {redemptions.map((r) => (
+                    <tr key={r.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                      <td className="px-4 py-3 font-medium text-gray-900">{[r.firstName, r.lastName].filter(Boolean).join(' ') || '—'}</td>
+                      <td className="px-4 py-3 text-gray-600">{r.email || '—'}</td>
+                      <td className="px-4 py-3 text-gray-600">{r.mobile || '—'}</td>
+                      <td className="px-4 py-3 font-semibold text-gray-900">₹{fmtAmt(r.amount)}</td>
+                      <td className="px-4 py-3 text-gray-600">{fmtDt(r.createdAt)}</td>
+                      <td className="px-4 py-3">
+                        {r.status === 'delivered' ? (
+                          <span className="text-green-700 font-medium">Delivered</span>
+                        ) : (
+                          <span className="text-amber-700 font-medium">Pending</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          onClick={() => { setUploadTarget(r); setGiftCardInput(r.giftCardDetails || ''); }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#8c76f0] text-white rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          {r.status === 'delivered' ? 'Update Details' : 'Upload Details'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500">
+              No redemptions yet. Click "Upload Rewards Card Details" to load the latest redemption list.
+            </p>
+          )}
+        </SectionCard>
+
         {/* Save */}
         <div className="flex justify-end">
           <button
@@ -454,6 +638,53 @@ export default function RewardsSettings() {
           </button>
         </div>
       </div>
+
+      {/* Gift Card Upload Modal */}
+      {uploadTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-2xl border-2 border-gray-300 w-full max-w-md p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-r from-purple-50 to-violet-50 rounded-xl flex items-center justify-center">
+                <CreditCard className="w-5 h-5 text-[#8c76f0]" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Gift Card Details</h2>
+                <p className="text-xs text-gray-500">
+                  {[uploadTarget.firstName, uploadTarget.lastName].filter(Boolean).join(' ') || 'User'} — ₹{fmtAmt(uploadTarget.amount)} redemption
+                </p>
+              </div>
+            </div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Gift Card Details</label>
+            <textarea
+              value={giftCardInput}
+              onChange={(e) => setGiftCardInput(e.target.value)}
+              rows={4}
+              className="w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-[#8c76f0] focus:ring-4 focus:ring-purple-50 outline-none transition-all"
+              placeholder="e.g. Gift card code, PIN or delivery reference"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Saving marks this redemption as <span className="font-semibold">delivered</span> and shows the details to the user in their Redemption tab.
+            </p>
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => { setUploadTarget(null); setGiftCardInput(''); }}
+                disabled={uploading}
+                className="px-5 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUploadGiftCard}
+                disabled={uploading || !giftCardInput.trim()}
+                className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-[#8c76f0] to-[#7c63e0] text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                Save &amp; Mark Delivered
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

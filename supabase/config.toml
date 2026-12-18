@@ -359,6 +359,12 @@ verify_jwt = false
 [functions.redeem-rewards]
 verify_jwt = false
 
+[functions.admin-get-redemptions]
+verify_jwt = false
+
+[functions.admin-upload-gift-card]
+verify_jwt = false
+
 [functions.get-referral-info]
 verify_jwt = false
 

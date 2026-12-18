@@ -129,6 +129,10 @@
       "hasChanged": false,
       "hash": "637e27caf3bb4e5454b269a5b273565ebeab37c3583ec26914af842b74bc073faad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
+    "admin-get-rewards-settings": {
+      "hasChanged": false,
+      "hash": "481d6a5e9f254b01a89c273e3e3f4b87ed3b76bcf2a3d5c60d8114a10d5ad6f4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
     "admin-get-support-tickets": {
       "hasChanged": false,
       "hash": "3ccd425153ae300b4bbd1fc9ca73534a6f6a4f3d5cec00090a1cc542533e361baad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
@@ -200,6 +204,10 @@
     "admin-save-payment-category": {
       "hasChanged": false,
       "hash": "f39d0bf65810fdc7fbb7c95b01df12c463fa2b276f87c073ca8b2b5771bd9b42aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
+    "admin-save-rewards-settings": {
+      "hasChanged": false,
+      "hash": "67933100c34bf3499d2092a6b27f074ffb1aacc4ca66b90a49f090c588821f1eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-save-surge-charge": {
       "hasChanged": false,
@@ -361,6 +369,10 @@
       "hasChanged": false,
       "hash": "c683e0e3f40bf7f1bb3a7bf6b465b1f27b037a5b6ee1d9057156ec7408685dfbaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
+    "get-my-rewards": {
+      "hasChanged": false,
+      "hash": "98421376b619e3066e7725be5fd97e04e8b54ce57bfbf4692890e13b3499b0d3aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
     "get-payment-categories-list": {
       "hasChanged": false,
       "hash": "3bf7aaba295a766797f859f4228ee294eead611e14356797af2c2d31665f74d1aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
@@ -493,6 +505,10 @@
       "hasChanged": false,
       "hash": "57c81870ac86d2f6ac71a713a7b26aab2e010f43d68d1d5975bf0e9755b00c06aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
+    "process-rewards": {
+      "hasChanged": false,
+      "hash": "43a9102f1c7dc9784cb05dee9b6050f5f738cedfc415aebf343fe24a65dc02daaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
     "process-zaakpay-payout": {
       "hasChanged": false,
       "hash": "2e2d56cdb11cdbc3e7767819d2629e1cc74ae87fb7e150064c9e96e5999b28ccaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
@@ -500,6 +516,10 @@
     "razorpay-payment-configs": {
       "hasChanged": false,
       "hash": "a9c12e0efb43229edbce1b45c6a1c66ff112e885c9cd9ed0dce2dcd56751b67eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
+    "redeem-rewards": {
+      "hasChanged": false,
+      "hash": "9866417d9a7bb8da397432f6dbce4d84ea60dd4d7ead2524189fafa051c1e49eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "register-push-token": {
       "hasChanged": false,
@@ -657,25 +677,13 @@
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
     },
-    "admin-get-rewards-settings": {
+    "admin-get-redemptions": {
       "hasChanged": false,
-      "hash": "481d6a5e9f254b01a89c273e3e3f4b87ed3b76bcf2a3d5c60d8114a10d5ad6f4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "e742e9db1b12f5458bab7c7a3284060906b28edcc0ef60bd012cd3969ee4b62daad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
-    "admin-save-rewards-settings": {
+    "admin-upload-gift-card": {
       "hasChanged": false,
-      "hash": "67933100c34bf3499d2092a6b27f074ffb1aacc4ca66b90a49f090c588821f1eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
-    },
-    "get-my-rewards": {
-      "hasChanged": false,
-      "hash": "53fb7ce3e7913305d7ac7c8fc14c05bbfed2b1af2e53670a548542cc37d72393aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
-    },
-    "process-rewards": {
-      "hasChanged": false,
-      "hash": "43a9102f1c7dc9784cb05dee9b6050f5f738cedfc415aebf343fe24a65dc02daaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
-    },
-    "redeem-rewards": {
-      "hasChanged": false,
-      "hash": "0f03d0a73fc940d94c9186a73b0204489958cfeab91e6a6038d15f8693994d73aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "bd8d6f9d27f6b6b933f105f36d6815ee049401115d1eaf10cafaa27f5c127a82aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     }
   }
 }

@@ -13,6 +13,8 @@ import {
   ChevronRight,
   Eye,
   X,
+  Copy,
+  Check as CheckIcon,
   Building2,
   RefreshCw,
 } from 'lucide-react';
@@ -57,6 +59,7 @@ interface Transaction {
     refund_reason: string | null;
     refunded_at: string | null;
   } | null;
+  merchant_kyc_url?: string | null;
 }
 
 interface CompanySettings {
@@ -78,13 +81,15 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   cancelled:             { label: 'Transaction Failed',           color: 'text-red-700 bg-red-50 border-red-200',         icon: XCircle,     description: 'Transaction was cancelled.' },
   processing:            { label: 'Processing',                   color: 'text-blue-700 bg-blue-50 border-blue-200',       icon: RefreshCw,   description: 'Payment is being processed.' },
   pending:               { label: 'Processing',                   color: 'text-blue-700 bg-blue-50 border-blue-200',       icon: RefreshCw,   description: 'Payment is being processed.' },
-  kyc_pending:           { label: 'Merchant Onboarding Required', color: 'text-amber-700 bg-amber-50 border-amber-200',   icon: Clock,       description: 'Payment received. The beneficiary needs to complete merchant onboarding and KYC verification before funds can be released.' },
-  merchant_kyc_review:   { label: 'Merchant KYC Review Pending', color: 'text-amber-700 bg-amber-50 border-amber-200',   icon: Clock,       description: 'KYC documents have been submitted and are awaiting admin review. Settlement will proceed once the review is approved.' },
+  kyc_pending:           { label: 'Merchant KYC Pending',        color: 'text-amber-700 bg-amber-50 border-amber-200',   icon: Clock,       description: 'Payment received. The beneficiary needs to complete merchant onboarding and KYC verification before funds can be released.' },
+  merchant_kyc_pending:  { label: 'Merchant KYC Pending',        color: 'text-amber-700 bg-amber-50 border-amber-200',   icon: Clock,       description: 'Payment received. The beneficiary needs to complete merchant onboarding and KYC verification before funds can be released.' },
+  merchant_kyc_review:   { label: 'Merchant KYC In Review',      color: 'text-amber-700 bg-amber-50 border-amber-200',   icon: Clock,       description: 'KYC documents have been submitted and are awaiting admin review. Settlement will proceed once the review is approved.' },
   settlement_pending:    { label: 'Settlement In Progress',       color: 'text-blue-700 bg-blue-50 border-blue-200',       icon: RefreshCw,   description: 'Payment received. Settlement/payout to beneficiary is in progress.' },
   settlement_in_progress:{ label: 'Settlement In Progress',       color: 'text-blue-700 bg-blue-50 border-blue-200',       icon: RefreshCw,   description: 'Payout to beneficiary is being processed by the gateway.' },
   refunded:              { label: 'Refunded',                     color: 'text-orange-700 bg-orange-50 border-orange-200', icon: AlertCircle, description: 'KYC window expired and refund payout has been completed.' },
   refund_pending:        { label: 'To Be Refunded',               color: 'text-rose-700 bg-rose-50 border-rose-200',       icon: AlertCircle, description: 'Refund will be processed back to your original payment method. You will be notified once it is completed.' },
-  card_verification_pending: { label: 'Card Verification Pending', color: 'text-amber-700 bg-amber-50 border-amber-200',  icon: Clock,       description: 'Card photos were received and are awaiting admin review. You will be notified once the review is complete.' },
+  card_verification_pending: { label: 'Card Verification Pending', color: 'text-amber-700 bg-amber-50 border-amber-200',  icon: Clock,       description: 'Action required: upload your card photos to verify your card. Open My Cards → Verify Cards. The payment will proceed once verification is complete.' },
+  card_in_review:            { label: 'Card In Review',            color: 'text-amber-700 bg-amber-50 border-amber-200',  icon: Clock,       description: 'Card photos were received and are awaiting admin review. You will be notified once the review is complete.' },
   card_verification_failed: { label: 'Card Verification Failed',  color: 'text-red-700 bg-red-50 border-red-200',         icon: XCircle,     description: 'Card verification was not completed in time. The amount will be refunded after review by our team.' },
   merchant_kyc_failed:   { label: 'Merchant KYC Failed',          color: 'text-red-700 bg-red-50 border-red-200',         icon: XCircle,     description: 'Merchant KYC verification failed. The amount will be refunded after review by our team.' },
 };
@@ -133,6 +138,15 @@ export default function MyTransactions() {
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
   const [company, setCompany] = useState<CompanySettings>({} as CompanySettings);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [copiedKycLink, setCopiedKycLink] = useState(false);
+
+  const copyMerchantKycLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedKycLink(true);
+      setTimeout(() => setCopiedKycLink(false), 2000);
+    } catch (_) {}
+  };
 
   const LIMIT = 10;
 
@@ -261,9 +275,10 @@ export default function MyTransactions() {
                 <option value="all">All Status</option>
                 <option value="completed">Completed</option>
                 <option value="settlement_pending">Settlement In Progress</option>
-                <option value="kyc_pending">Beneficiary KYC Pending</option>
-                <option value="merchant_kyc_review">Merchant KYC Pending</option>
+                <option value="merchant_kyc_pending">Merchant KYC Pending</option>
+                <option value="merchant_kyc_review">Merchant KYC In Review</option>
                 <option value="card_verification_pending">Card Verification Pending</option>
+                <option value="card_in_review">Card In Review</option>
                 <option value="card_verification_failed">Card Verification Failed</option>
                 <option value="merchant_kyc_failed">Merchant KYC Failed</option>
                 <option value="failed">Transaction Failed</option>
@@ -574,6 +589,43 @@ export default function MyTransactions() {
                 ) : null;
               })()}
 
+              {/* Card verification steps — matches the mobile app guidance */}
+              {(() => {
+                const ds = selectedTxn.display_status || selectedTxn.status;
+                if (ds !== 'card_verification_pending' && ds !== 'card_in_review') return null;
+                return (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+                    <p className="font-semibold">Steps to verify your card:</p>
+                    <p className="mt-1">Dashboard → My Cards → Verify Cards — upload the front and back photos of the card used for this payment.</p>
+                    <button
+                      onClick={() => navigate('/my-cards', { state: { userId, userEmail } })}
+                      className="mt-2 px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors"
+                    >
+                      Go to My Cards
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Merchant KYC link — re-share the onboarding link with the beneficiary */}
+              {(() => {
+                const ds = selectedTxn.display_status || selectedTxn.status;
+                if (ds !== 'merchant_kyc_pending' || !selectedTxn.merchant_kyc_url) return null;
+                return (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+                    <p className="font-semibold">Merchant KYC link</p>
+                    <p className="mt-1 break-all text-xs">{selectedTxn.merchant_kyc_url}</p>
+                    <button
+                      onClick={() => copyMerchantKycLink(selectedTxn.merchant_kyc_url!)}
+                      className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors"
+                    >
+                      {copiedKycLink ? <CheckIcon className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedKycLink ? 'Link Copied!' : 'Copy Link'}
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* Transaction Info */}
               <div>
                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Transaction Info</h3>
@@ -584,7 +636,8 @@ export default function MyTransactions() {
                     ['Gateway', selectedTxn.payment_gateway_settings?.gateway_name],
                     ['Gateway Ref.', selectedTxn.gateway_transaction_id],
                     ['Environment', selectedTxn.gateway_environment === 'test' ? 'Test Mode' : selectedTxn.gateway_environment === 'production' ? 'Live' : null],
-                    ['Completed At', selectedTxn.completed_at ? fmtDate(selectedTxn.completed_at) : null],
+                    ['Completed At', selectedTxn.completed_at ? fmtDate(selectedTxn.completed_at) : (selectedTxn.payout?.completed_at && (selectedTxn.display_status === 'completed') ? fmtDate(selectedTxn.payout.completed_at) : null)],
+                    ['UTR Number', selectedTxn.payout?.utr_number],
                   ].filter(([, v]) => v).map(([label, value]) => (
                     <div key={label} className="flex justify-between gap-4">
                       <span className="text-gray-500 flex-shrink-0">{label}</span>

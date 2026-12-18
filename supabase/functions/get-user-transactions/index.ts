@@ -29,7 +29,7 @@ function deriveDisplayStatus(payment: any, payout: any): string {
 
   if (s === "failed") return "failed";
   if (s === "cancelled") return "cancelled";
-  if (s === "kyc_pending") return "kyc_pending";
+  if (s === "kyc_pending") return "merchant_kyc_pending";
   if (s === "merchant_kyc_review") return "merchant_kyc_review";
   if (s === "card_verification_pending") return "card_verification_pending";
   if (s === "card_verification_failed") return "card_verification_failed";
@@ -112,6 +112,28 @@ serveUser(async (req: Request) => {
 
     if (status && status !== "all") {
       switch (status) {
+        case "card_verification_pending":
+          // Splits into card_verification_pending (photos not uploaded yet) and
+          // card_in_review (photos uploaded, awaiting admin review) in-memory.
+          dbStatuses = ["card_verification_pending"];
+          needsInMemoryFilter = true;
+          break;
+        case "card_in_review":
+          dbStatuses = ["card_verification_pending"];
+          needsInMemoryFilter = true;
+          break;
+        case "merchant_kyc_pending":
+          // Display status for DB status kyc_pending.
+          dbStatuses = ["kyc_pending"];
+          break;
+        case "merchant_kyc_review":
+          dbStatuses = ["merchant_kyc_review"];
+          break;
+        case "kyc_pending":
+          // Legacy filter value: covers both merchant-KYC display statuses.
+          dbStatuses = ["kyc_pending", "merchant_kyc_review"];
+          needsInMemoryFilter = true;
+          break;
         case "completed":
           // "completed" can come from payment.status = "completed" OR
           // settlement_pending + payout completed. Fetch both and filter in-memory.
@@ -166,8 +188,41 @@ serveUser(async (req: Request) => {
       );
     }
 
-    // Fetch latest payout for each payment (by payment_id)
     const paymentIds = payments.map((p: any) => p.id);
+
+    // Card link verification status distinguishes "Card Verification Pending"
+    // (photos not uploaded yet) from "Card In Review" (photos uploaded, awaiting
+    // admin review) — mirrors the mobile app's transaction statuses.
+    const cardLinkMap: Record<string, string> = {};
+    const { data: cardLinks } = await supabase
+      .from("card_payment_links")
+      .select("payment_id, verification_status")
+      .in("payment_id", paymentIds);
+    for (const link of cardLinks || []) {
+      if (link.payment_id && !cardLinkMap[link.payment_id]) {
+        cardLinkMap[link.payment_id] = link.verification_status;
+      }
+    }
+
+    // Merchant onboarding link for payments waiting on beneficiary KYC, so the
+    // user can re-share the link (same as the mobile app's Copy Link action).
+    const kycPaymentIds = payments.filter((p: any) => p.status === "kyc_pending").map((p: any) => p.id);
+    const onboardingMap: Record<string, string> = {};
+    if (kycPaymentIds.length > 0) {
+      const { data: onboardings } = await supabase
+        .from("merchant_onboarding")
+        .select("payment_id, token")
+        .in("payment_id", kycPaymentIds)
+        .order("created_at", { ascending: false });
+      for (const row of onboardings || []) {
+        if (row.payment_id && row.token && !onboardingMap[row.payment_id]) {
+          onboardingMap[row.payment_id] = row.token;
+        }
+      }
+    }
+    const appUrl = (Deno.env.get("APP_URL") || "https://paybycard.in").trim();
+
+    // Fetch latest payout for each payment (by payment_id)
     const { data: payouts } = await supabase
       .from("payouts")
       .select("id, payment_id, status, completed_at, utr_number, gateway_transaction_id, failure_reason, payout_reference, payout_type, refund_reason, refunded_at")
@@ -187,10 +242,18 @@ serveUser(async (req: Request) => {
     // Enrich each payment with display_status and payout info
     let enriched = payments.map((payment: any) => {
       const payout = payoutMap[payment.id] || null;
-      const displayStatus = deriveDisplayStatus(payment, payout);
+      let displayStatus = deriveDisplayStatus(payment, payout);
+      if (payment.status === "card_verification_pending" && cardLinkMap[payment.id] === "submitted") {
+        displayStatus = "card_in_review";
+      }
+      const merchantKycUrl =
+        displayStatus === "merchant_kyc_pending" && onboardingMap[payment.id]
+          ? `${appUrl}/merchant-onboarding?token=${onboardingMap[payment.id]}`
+          : null;
       return {
         ...payment,
         display_status: displayStatus,
+        merchant_kyc_url: merchantKycUrl,
         payout: payout
           ? {
               id: payout.id,
@@ -211,7 +274,7 @@ serveUser(async (req: Request) => {
     // Apply in-memory filter for display statuses that depend on payout.
     // Group filters match several display statuses; the rest match exactly.
     const STATUS_GROUPS: Record<string, string[]> = {
-      kyc_pending: ["kyc_pending", "merchant_kyc_review"],
+      kyc_pending: ["merchant_kyc_pending", "merchant_kyc_review"],
     };
     if (needsInMemoryFilter && status && status !== "all") {
       const group = STATUS_GROUPS[status];

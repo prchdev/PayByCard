@@ -43,13 +43,16 @@ const DISPLAY_STATUS: Record<string, { label: string; color: string; dot: string
   cancelled:             { label: 'Transaction Failed',          color: 'text-gray-500',   dot: 'bg-gray-400',   icon: XCircle },
   processing:            { label: 'Processing',                  color: 'text-blue-600',   dot: 'bg-blue-500',   icon: RefreshCw },
   pending:               { label: 'Processing',                  color: 'text-blue-600',   dot: 'bg-blue-500',   icon: RefreshCw },
-  kyc_pending:           { label: 'Merchant Onboarding Required', color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
-  merchant_kyc_review:   { label: 'Merchant KYC Pending',        color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
+  kyc_pending:           { label: 'Merchant KYC Pending',        color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
+  merchant_kyc_pending:  { label: 'Merchant KYC Pending',        color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
+  merchant_kyc_review:   { label: 'Merchant KYC In Review',      color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
   settlement_pending:    { label: 'Settlement In Progress',      color: 'text-blue-600',   dot: 'bg-blue-400',   icon: RefreshCw },
   settlement_in_progress:{ label: 'Settlement In Progress',      color: 'text-blue-600',   dot: 'bg-blue-400',   icon: RefreshCw },
   refunded:              { label: 'Refunded',                    color: 'text-orange-600', dot: 'bg-orange-400', icon: AlertCircle },
   refund_pending:        { label: 'To Be Refunded',              color: 'text-rose-600',   dot: 'bg-rose-500',   icon: AlertCircle },
   card_verification_failed: { label: 'Card Verification Failed', color: 'text-red-600',    dot: 'bg-red-500',    icon: XCircle },
+  card_verification_pending: { label: 'Card Verification Pending', color: 'text-amber-600', dot: 'bg-amber-500', icon: Clock },
+  card_in_review:           { label: 'Card In Review',           color: 'text-amber-600', dot: 'bg-amber-500',  icon: Clock },
   merchant_kyc_failed:   { label: 'Merchant KYC Failed',         color: 'text-red-600',    dot: 'bg-red-500',    icon: XCircle },
 };
 
@@ -436,8 +439,8 @@ export default function Dashboard() {
                           {/* Icon */}
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
                             ds === 'completed' ? 'bg-green-50' :
-                            ds === 'failed' || ds === 'cancelled' ? 'bg-red-50' :
-                            ds === 'kyc_pending' || ds === 'refund_pending' ? 'bg-amber-50' :
+                            ds === 'failed' || ds === 'cancelled' || ds === 'card_verification_failed' || ds === 'merchant_kyc_failed' ? 'bg-red-50' :
+                            ds === 'kyc_pending' || ds === 'merchant_kyc_pending' || ds === 'merchant_kyc_review' || ds === 'refund_pending' || ds === 'card_verification_pending' || ds === 'card_in_review' ? 'bg-amber-50' :
                             'bg-blue-50'
                           }`}>
                             <Icon className={`w-5 h-5 ${cfg.color}`} />

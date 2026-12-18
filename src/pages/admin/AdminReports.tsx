@@ -1677,16 +1677,16 @@ export default function AdminReports() {
                               <Eye className="w-3.5 h-3.5" />
                               View
                             </button>
-                            {ds === 'settlement_pending' && (
+                            {(ds === 'settlement_pending' || ds === 'refund_pending') && (
                               <button
                                 onClick={() => openPayoutModal(r)}
                                 className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 transition-colors whitespace-nowrap"
                               >
                                 <Banknote className="w-3.5 h-3.5" />
-                                Payout
+                                Manual Payout
                               </button>
                             )}
-                            {ds !== 'completed' && ds !== 'refunded' && (
+                            {ds !== 'completed' && ds !== 'refunded' && ds !== 'failed' && (
                               <button
                                 onClick={() => openRefundModal(r)}
                                 className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors whitespace-nowrap"

@@ -381,9 +381,9 @@ export default function RewardsSettings() {
               label="Applicable Payment Options"
               hint="Referral rewards apply only to transactions using the selected options. Leave all unchecked to apply to every option."
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 border-2 border-gray-200 rounded-xl p-4 max-h-56 overflow-y-auto">
+              <div className="border-2 border-gray-200 rounded-xl p-4 max-h-72 overflow-y-auto flex flex-col gap-2">
                 {paymentOptions.length === 0 && (
-                  <p className="text-sm text-gray-400 col-span-full">No payment options configured.</p>
+                  <p className="text-sm text-gray-400">No payment options configured.</p>
                 )}
                 {paymentOptions.map((opt) => (
                   <label

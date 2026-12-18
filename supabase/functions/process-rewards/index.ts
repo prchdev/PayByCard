@@ -15,6 +15,34 @@ const corsHeaders = {
 const LOOKBACK_DAYS = 3;
 const REFERRALS_PER_RUN = 100;
 
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
+async function sendEmail(to: string, subject: string, html: string): Promise<void> {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ to, subject, body: html, body_type: "html", use_template: true }),
+    });
+  } catch (e) {
+    console.error("Reward email send error:", e);
+  }
+}
+
+function rewardEmailHtml(firstName: string, purpose: string, amount: number, receivedOn: string, expiryDate: string): string {
+  return `<p>Dear ${firstName || "User"},</p>
+      <p>You have received a reward in your PayByCard account.</p>
+      <p><strong>Amount:</strong> \u20b9${amount.toFixed(2)}<br/>
+      <strong>Purpose:</strong> ${purpose}<br/>
+      <strong>Date Received:</strong> ${fmtDate(receivedOn)}<br/>
+      <strong>Expiry Date:</strong> ${fmtDate(expiryDate)}</p>
+      <p>You can redeem this reward from My Rewards in your dashboard before it expires.</p>`;
+}
+
 type Settings = {
   welcome_enabled: boolean;
   welcome_amount: number | null;
@@ -59,7 +87,7 @@ async function runSweep(): Promise<{ grantedWelcome: number; grantedReferral: nu
     const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 3600 * 1000).toISOString();
     const { data: users } = await supabase
       .from("users")
-      .select("id, kyc_completed_at, first_name")
+      .select("id, kyc_completed_at, first_name, email")
       .eq("kyc_completed", true)
       .gte("kyc_completed_at", since)
       .limit(REFERRALS_PER_RUN);
@@ -80,7 +108,16 @@ async function runSweep(): Promise<{ grantedWelcome: number; grantedReferral: nu
 
       // Unique partial index (one welcome reward per user) makes duplicates
       // impossible; conflicts here mean the reward already exists.
-      if (!insertErr) grantedWelcome++;
+      if (!insertErr) {
+        grantedWelcome++;
+        if (user.email) {
+          await sendEmail(
+            user.email,
+            "Reward Received \u2013 Welcome Reward",
+            rewardEmailHtml(user.first_name, "Welcome Reward \u2014 KYC verification completed", Number(settings.welcome_amount), receivedOn, expiry)
+          );
+        }
+      }
     }
   }
 
@@ -100,7 +137,7 @@ async function runSweep(): Promise<{ grantedWelcome: number; grantedReferral: nu
       // Whose referral is this? The payer's referred_by points at the referrer.
       const { data: payer } = await supabase
         .from("users")
-        .select("id, referred_by, first_name, last_name")
+        .select("id, referred_by, first_name, last_name, email")
         .eq("id", payment.user_id)
         .maybeSingle();
 
@@ -144,6 +181,12 @@ async function runSweep(): Promise<{ grantedWelcome: number; grantedReferral: nu
 
       const referredName = [payer.first_name, payer.last_name].filter(Boolean).join(" ") || "a referred user";
 
+      const { data: referrer } = await supabase
+        .from("users")
+        .select("email, first_name")
+        .eq("id", payer.referred_by)
+        .maybeSingle();
+
       const { error: insertErr } = await supabase.from("user_rewards").insert({
         user_id: payer.referred_by,
         type: "referral",
@@ -158,7 +201,16 @@ async function runSweep(): Promise<{ grantedWelcome: number; grantedReferral: nu
 
       // The unique index on (type, source_payment_id) makes duplicates
       // impossible even if two cron runs process the same payment.
-      if (!insertErr) grantedReferral++;
+      if (!insertErr) {
+        grantedReferral++;
+        if (referrer?.email) {
+          await sendEmail(
+            referrer.email,
+            "Reward Received \u2013 Referral Reward",
+            rewardEmailHtml(referrer.first_name, `Referral Reward \u2014 completed transaction by ${referredName}`, reward, receivedOn, expiry)
+          );
+        }
+      }
     }
   }
 

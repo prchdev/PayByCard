@@ -129,6 +129,10 @@
       "hasChanged": false,
       "hash": "637e27caf3bb4e5454b269a5b273565ebeab37c3583ec26914af842b74bc073faad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
+    "admin-get-redemptions": {
+      "hasChanged": false,
+      "hash": "e742e9db1b12f5458bab7c7a3284060906b28edcc0ef60bd012cd3969ee4b62daad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
     "admin-get-rewards-settings": {
       "hasChanged": false,
       "hash": "481d6a5e9f254b01a89c273e3e3f4b87ed3b76bcf2a3d5c60d8114a10d5ad6f4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
@@ -244,6 +248,10 @@
     "admin-upload-finance-document": {
       "hasChanged": false,
       "hash": "3b20eadf0827e986cf0595f068eb03bbd931d2b2c2a7a5468fb1719be1f09c3baad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+    },
+    "admin-upload-gift-card": {
+      "hasChanged": false,
+      "hash": "1a4b592466ad0586bcbd67cc0a99710075e817b792a3bfc0c6e2146242fb9a35aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "admin-upload-logo": {
       "hasChanged": false,
@@ -507,7 +515,7 @@
     },
     "process-rewards": {
       "hasChanged": false,
-      "hash": "43a9102f1c7dc9784cb05dee9b6050f5f738cedfc415aebf343fe24a65dc02daaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "54d25317930637f6d7e46bc7725f6828556e047068ca35a049ad1bb8102fcb62aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "process-zaakpay-payout": {
       "hasChanged": false,
@@ -519,7 +527,7 @@
     },
     "redeem-rewards": {
       "hasChanged": false,
-      "hash": "9866417d9a7bb8da397432f6dbce4d84ea60dd4d7ead2524189fafa051c1e49eaad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
+      "hash": "fbcb0d651f6b5c448d06d53a73cec4ac5bfcbea1c635b1040e93a5292a8cf3a4aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     },
     "register-push-token": {
       "hasChanged": false,
@@ -676,14 +684,6 @@
     "waf-validate": {
       "hasChanged": false,
       "hash": "78d21943b3213525f4d2f6ab768cc10144e1bb96f60cab01efce391730ff80ec"
-    },
-    "admin-get-redemptions": {
-      "hasChanged": false,
-      "hash": "e742e9db1b12f5458bab7c7a3284060906b28edcc0ef60bd012cd3969ee4b62daad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
-    },
-    "admin-upload-gift-card": {
-      "hasChanged": false,
-      "hash": "bd8d6f9d27f6b6b933f105f36d6815ee049401115d1eaf10cafaa27f5c127a82aad4aa8377f9b1fee312aae09b76ccb914177b82809ac17344ae3d4b0dfec4fc"
     }
   }
 }

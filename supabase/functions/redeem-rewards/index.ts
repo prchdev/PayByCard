@@ -12,6 +12,32 @@ const corsHeaders = {
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+async function sendRedemptionEmail(to: string, firstName: string, amount: number, redeemedOn: string, remainingActive: number): Promise<void> {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        to,
+        subject: "Rewards Redeemed Successfully \u2013 PayByCard",
+        body: `<p>Dear ${firstName || "User"},</p>
+          <p>Your rewards redemption has been confirmed.</p>
+          <p><strong>Redeemed Amount:</strong> \u20b9${amount.toFixed(2)}<br/>
+          <strong>Date:</strong> ${redeemedOn}</p>
+          <p><strong>Remaining Active Rewards Balance:</strong> \u20b9${remainingActive.toFixed(2)}</p>
+          <p>Gift card details will be shared with you once your reward is delivered.</p>`,
+        body_type: "html",
+        use_template: true,
+      }),
+    });
+  } catch (e) {
+    console.error("Redemption email send error:", e);
+  }
+}
+
 serveUser(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -31,7 +57,7 @@ serveUser(async (req: Request) => {
     // Re-verify here as defence in depth so a race can never redeem.
     const { data: userRow } = await supabase
       .from("users")
-      .select("id, is_disabled, is_restricted")
+      .select("id, is_disabled, is_restricted, email, first_name")
       .eq("id", userId)
       .maybeSingle();
 
@@ -171,6 +197,19 @@ serveUser(async (req: Request) => {
       .from("reward_redemptions")
       .update({ amount: consumed })
       .eq("id", batchId);
+
+    // Remaining active balance after this redemption.
+    const remainingActive = Math.max(0, activeTotal - consumed);
+
+    if (userRow.email) {
+      await sendRedemptionEmail(
+        userRow.email,
+        userRow.first_name,
+        consumed,
+        new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
+        remainingActive
+      );
+    }
 
     return json({
       success: true,

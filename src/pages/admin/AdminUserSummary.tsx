@@ -28,6 +28,7 @@ import {
   CalendarDays,
   IndianRupee,
   ExternalLink,
+  Gift,
 } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAdminPermission } from './useAdminPermission';
@@ -56,6 +57,17 @@ interface KycData {
   business_info: any;
 }
 
+interface RewardRow {
+  id: string;
+  type: string;
+  purpose: string;
+  amount: number;
+  status: string;
+  received_on: string;
+  expiry_date: string;
+  redeemed_at: string | null;
+}
+
 interface Summary {
   user: UserProfile;
   kyc: KycData;
@@ -63,6 +75,15 @@ interface Summary {
   bankAccounts: any[];
   transactions: any[];
   supportTickets: any[];
+  rewards?: {
+    activeCount: number;
+    activeTotal: number;
+    expiredCount: number;
+    expiredTotal: number;
+    redeemedCount: number;
+    redeemedTotal: number;
+    rewards: RewardRow[];
+  };
 }
 
 const STATUS_STYLES: Record<string, string> = {
@@ -691,6 +712,66 @@ export default function AdminUserSummary() {
               </Section>
 
               {/* Card Usage */}
+              {/* Rewards */}
+              <Section title="Rewards" icon={Gift} count={summary.rewards ? summary.rewards.activeCount : undefined} defaultOpen>
+                {summary.rewards && (summary.rewards.activeCount + summary.rewards.expiredCount + summary.rewards.redeemedCount) > 0 ? (
+                  <div className="mt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                      <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3">
+                        <p className="text-xs text-green-700 font-semibold uppercase tracking-wide">Active Rewards</p>
+                        <p className="text-xl font-bold text-green-900 mt-1">₹{fmt(summary.rewards.activeTotal)}</p>
+                        <p className="text-xs text-green-600">{summary.rewards.activeCount} reward{summary.rewards.activeCount !== 1 ? 's' : ''}</p>
+                      </div>
+                      <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
+                        <p className="text-xs text-gray-600 font-semibold uppercase tracking-wide">Expired Rewards</p>
+                        <p className="text-xl font-bold text-gray-800 mt-1">₹{fmt(summary.rewards.expiredTotal)}</p>
+                        <p className="text-xs text-gray-500">{summary.rewards.expiredCount} reward{summary.rewards.expiredCount !== 1 ? 's' : ''}</p>
+                      </div>
+                      <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+                        <p className="text-xs text-blue-700 font-semibold uppercase tracking-wide">Redeemed Rewards</p>
+                        <p className="text-xl font-bold text-blue-900 mt-1">₹{fmt(summary.rewards.redeemedTotal)}</p>
+                        <p className="text-xs text-blue-600">{summary.rewards.redeemedCount} reward{summary.rewards.redeemedCount !== 1 ? 's' : ''}</p>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-gray-200 text-left text-xs text-gray-500 uppercase tracking-wide">
+                            <th className="py-2 pr-4">Purpose</th>
+                            <th className="py-2 pr-4">Type</th>
+                            <th className="py-2 pr-4 text-right">Amount</th>
+                            <th className="py-2 pr-4">Status</th>
+                            <th className="py-2 pr-4">Received On</th>
+                            <th className="py-2">Expiry Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {summary.rewards.rewards.map((r) => (
+                            <tr key={r.id} className="border-b border-gray-100">
+                              <td className="py-2 pr-4 text-gray-800">{r.purpose}</td>
+                              <td className="py-2 pr-4 text-gray-600 capitalize">{r.type}</td>
+                              <td className="py-2 pr-4 text-right font-semibold text-gray-900">₹{fmt(r.amount)}</td>
+                              <td className="py-2 pr-4">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                  r.status === 'active' ? 'bg-green-100 text-green-700' :
+                                  r.status === 'expired' ? 'bg-gray-100 text-gray-600' : 'bg-blue-100 text-blue-700'
+                                }`}>{r.status.charAt(0).toUpperCase() + r.status.slice(1)}</span>
+                              </td>
+                              <td className="py-2 pr-4 text-gray-600">{fmtDate(r.received_on)}</td>
+                              <td className="py-2 text-gray-600">{r.status === 'redeemed' ? '—' : fmtDate(r.expiry_date)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex items-center gap-2 text-sm text-gray-400 bg-gray-50 rounded-xl px-4 py-3">
+                    <Gift className="w-4 h-4" />No rewards yet
+                  </div>
+                )}
+              </Section>
+
               <Section title="Card Usage" icon={CreditCard} defaultOpen={false}>
                 {(() => {
                   const cards = (summary as any)?.cards || [];

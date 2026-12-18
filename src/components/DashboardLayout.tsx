@@ -13,12 +13,13 @@ const PAGE_MAP: Record<string, DashboardSidebarPropsPage> = {
   '/my-cards': 'my-cards',
   '/make-payment': 'make-payment',
   '/my-transactions': 'my-transactions',
+  '/my-rewards': 'my-rewards',
   '/change-password': 'change-password',
   '/help-support': 'help',
   '/business-integration': 'business-integration',
 };
 
-type DashboardSidebarPropsPage = 'dashboard' | 'kyc' | 'beneficiaries' | 'bank-accounts' | 'change-password' | 'settings' | 'help' | 'make-payment' | 'my-transactions' | 'my-cards' | 'business-integration';
+type DashboardSidebarPropsPage = 'dashboard' | 'kyc' | 'beneficiaries' | 'bank-accounts' | 'change-password' | 'settings' | 'help' | 'make-payment' | 'my-transactions' | 'my-cards' | 'my-rewards' | 'business-integration';
 
 export default function DashboardLayout() {
   const location = useLocation();

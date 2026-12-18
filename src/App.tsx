@@ -38,6 +38,7 @@ import MakePayment from './pages/MakePayment';
 import PaymentGateway from './pages/PaymentGateway';
 import HelpSupport from './pages/HelpSupport';
 import MyTransactions from './pages/MyTransactions';
+import MyRewards from './pages/MyRewards';
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminHome from './pages/admin/AdminHome';
 import AdminKycVerification from './pages/admin/AdminKycVerification';
@@ -73,6 +74,7 @@ import AdminOffers from './pages/admin/AdminOffers';
 import AdminCoupons from './pages/admin/AdminCoupons';
 import AdminVerifyCards from './pages/admin/AdminVerifyCards';
 import BusinessSettings from './pages/admin/BusinessSettings';
+import RewardsSettings from './pages/admin/RewardsSettings';
 import Offers from './pages/Offers';
 function MainLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -152,6 +154,7 @@ function App() {
             <Route path="/business-integration" element={<BusinessIntegration />} />
             <Route path="/make-payment" element={<MakePayment />} />
             <Route path="/my-transactions" element={<MyTransactions />} />
+            <Route path="/my-rewards" element={<MyRewards />} />
             <Route path="/help-support" element={<HelpSupport />} />
           </Route>
           <Route path="/payment-gateway" element={<PaymentGateway />} />
@@ -189,6 +192,7 @@ function App() {
           <Route path="/admin/coupons" element={<AdminCoupons />} />
           <Route path="/admin/verify-cards" element={<AdminVerifyCards />} />
           <Route path="/admin/business-settings" element={<BusinessSettings />} />
+          <Route path="/admin/rewards-settings" element={<RewardsSettings />} />
           <Route path="/merchant-onboarding" element={<MerchantOnboarding />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

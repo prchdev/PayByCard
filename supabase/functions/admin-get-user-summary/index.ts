@@ -131,6 +131,7 @@ serveAdmin(withSignedKycUrls(async (req: Request) => {
       paymentsResult,
       supportTicketsResult,
       cardsResult,
+      rewardsResult,
     ] = await Promise.all([
       supabase
         .from("kyc_pan_verification")
@@ -186,6 +187,13 @@ serveAdmin(withSignedKycUrls(async (req: Request) => {
         .select("id, card_last_four, card_network, card_type, bank_name, name_on_card, status, ai_verification_result, created_at, updated_at")
         .eq("user_id", userId)
         .order("updated_at", { ascending: false }),
+
+      supabase
+        .from("user_rewards")
+        .select("id, type, purpose, amount, status, received_on, expiry_date, redeemed_at")
+        .eq("user_id", userId)
+        .order("received_on", { ascending: false })
+        .limit(200),
     ]);
 
     const payments = paymentsResult.data || [];
@@ -227,6 +235,26 @@ serveAdmin(withSignedKycUrls(async (req: Request) => {
       });
     }
 
+    const rewards = rewardsResult.data || [];
+    const rewardsSummary = {
+      activeCount: rewards.filter((r: any) => r.status === 'active').length,
+      activeTotal: rewards.filter((r: any) => r.status === 'active').reduce((s: number, r: any) => s + Number(r.amount), 0),
+      expiredCount: rewards.filter((r: any) => r.status === 'expired').length,
+      expiredTotal: rewards.filter((r: any) => r.status === 'expired').reduce((s: number, r: any) => s + Number(r.amount), 0),
+      redeemedCount: rewards.filter((r: any) => r.status === 'redeemed').length,
+      redeemedTotal: rewards.filter((r: any) => r.status === 'redeemed').reduce((s: number, r: any) => s + Number(r.amount), 0),
+      rewards: rewards.map((r: any) => ({
+        id: r.id,
+        type: r.type,
+        purpose: r.purpose,
+        amount: Number(r.amount),
+        status: r.status,
+        received_on: r.received_on,
+        expiry_date: r.expiry_date,
+        redeemed_at: r.redeemed_at,
+      })),
+    };
+
     return new Response(
       JSON.stringify({
         user: normalisedUser,
@@ -240,6 +268,7 @@ serveAdmin(withSignedKycUrls(async (req: Request) => {
         transactions: enrichedPayments,
         supportTickets: supportTicketsResult.data || [],
         cards: cardsResult.data || [],
+        rewards: rewardsSummary,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

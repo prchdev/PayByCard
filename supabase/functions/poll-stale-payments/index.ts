@@ -904,6 +904,15 @@ Deno.serve(async (req: Request) => {
     const stalePayments = [...(cardHoldsRes.data || []), ...(normalRes.data || [])];
 
     if (stalePayments.length === 0) {
+      // Nothing to poll — still fire the rewards sweep so welcome/referral
+      // grants and expiry marking keep running on schedule.
+      EdgeRuntime.waitUntil(
+        fetch(`${SUPABASE_URL()}/functions/v1/process-rewards`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${SERVICE_ROLE_KEY()}` },
+          body: JSON.stringify({}),
+        }).catch((e) => console.error("process-rewards call failed:", e))
+      );
       return new Response(
         JSON.stringify({ success: true, message: "No stale payments to process", processed: 0, durationMs: Date.now() - startedAt }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -1125,6 +1134,21 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ success: false, error: "An unexpected error occurred. Please try again.", durationMs: Date.now() - startedAt }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
+  } finally {
+    // Fire-and-forget rewards sweep: grants welcome rewards for recently
+    // KYC-completed users and referral rewards for recently completed
+    // transactions. Unique indexes make every grant idempotent.
+    try {
+      EdgeRuntime.waitUntil(
+        fetch(`${SUPABASE_URL()}/functions/v1/process-rewards`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${SERVICE_ROLE_KEY()}` },
+          body: JSON.stringify({}),
+        }).catch((e) => console.error("process-rewards call failed:", e))
+      );
+    } catch (e) {
+      console.error("process-rewards dispatch failed:", e);
+    }
   }
 });
 

@@ -12,6 +12,7 @@ import {
   History,
   CreditCard,
   Briefcase,
+  Gift,
 } from 'lucide-react';
 import { useSessionTimeout } from '../hooks/useSessionTimeout';
 import SessionTimeoutModal from './SessionTimeoutModal';
@@ -19,7 +20,7 @@ import SessionTimeoutModal from './SessionTimeoutModal';
 interface DashboardSidebarProps {
   userId: string;
   userEmail: string;
-  currentPage: 'dashboard' | 'kyc' | 'beneficiaries' | 'bank-accounts' | 'change-password' | 'settings' | 'help' | 'make-payment' | 'my-transactions' | 'my-cards' | 'business-integration';
+  currentPage: 'dashboard' | 'kyc' | 'beneficiaries' | 'bank-accounts' | 'change-password' | 'settings' | 'help' | 'make-payment' | 'my-transactions' | 'my-cards' | 'my-rewards' | 'business-integration';
   isMobileMenuOpen: boolean;
   onClose: () => void;
   onLogout: () => void;
@@ -85,6 +86,13 @@ export default function DashboardSidebar({
       page: 'my-transactions',
       path: '/my-transactions',
       onClick: () => handleNavigation('/my-transactions', 'my-transactions')
+    },
+    {
+      icon: Gift,
+      label: 'My Rewards',
+      page: 'my-rewards',
+      path: '/my-rewards',
+      onClick: () => handleNavigation('/my-rewards', 'my-rewards')
     },
     {
       icon: CreditCard,

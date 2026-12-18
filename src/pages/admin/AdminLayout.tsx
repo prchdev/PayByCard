@@ -1,6 +1,6 @@
 import { ReactNode, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, Menu, X, Lock, Shield, Home, FileCheck, Users, Mail, MessageSquare, CreditCard, IndianRupee, LayoutDashboard, DollarSign, Tag, Settings, Wallet, AlertTriangle, Undo2, BarChart2, UserSearch, ScanFace, ShieldCheck, Bell, Send, Smartphone, Building2, ReceiptText, Database, Landmark, Ticket } from 'lucide-react';
+import { LogOut, Menu, X, Lock, Shield, Home, FileCheck, Users, Mail, MessageSquare, CreditCard, IndianRupee, LayoutDashboard, DollarSign, Tag, Settings, Wallet, AlertTriangle, Undo2, BarChart2, UserSearch, ScanFace, ShieldCheck, Bell, Send, Smartphone, Building2, ReceiptText, Database, Landmark, Ticket, Gift } from 'lucide-react';
 import Footer from '../../components/Footer';
 import { useSessionTimeout } from '../../hooks/useSessionTimeout';
 import SessionTimeoutModal from '../../components/SessionTimeoutModal';
@@ -47,6 +47,7 @@ const ICON_MAP: Record<string, any> = {
   Database,
   Landmark,
   Ticket,
+  Gift,
 };
 
 interface MenuSection {
@@ -88,6 +89,7 @@ const MENU_SECTIONS: MenuSection[] = [
       { key: 'payment-limits', name: 'Payment Limit', path: '/admin/payment-limits', icon: 'IndianRupee' },
       { key: 'payment-gateway', name: 'Payment Gateway', path: '/admin/payment-gateway-settings', icon: 'CreditCard' },
       { key: 'payout-settings', name: 'Payout Settings', path: '/admin/payout-settings', icon: 'DollarSign' },
+      { key: 'rewards-settings', name: 'Rewards Setting', path: '/admin/rewards-settings', icon: 'Gift' },
       { key: 'payment-option', name: 'Payment Option', path: '/admin/payment-option', icon: 'Tag' },
       { key: 'payment-categories', name: 'Payment Categories', path: '/admin/payment-categories', icon: 'Tag' },
       { key: 'kyc-method', name: 'KYC Method', path: '/admin/kyc-method', icon: 'ShieldCheck' },

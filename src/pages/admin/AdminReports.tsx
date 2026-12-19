@@ -220,7 +220,7 @@ function fmtExpectedRefundDate(createdAt: string | null | undefined): string {
 function downloadCSV(rows: TxRecord[]) {
   const headers = [
     // Invoice header
-    'Reference', 'Invoice Date', 'Completed Date', 'Status',
+    'Reference', 'Invoice Number', 'Invoice Date', 'Completed Date', 'Status',
     // Bill To (Payer)
     'Sender Name', 'Sender Email', 'Sender Mobile', 'Sender PAN',
     'Company Name', 'Company PAN', 'Company GST Number', 'Company Address',
@@ -259,6 +259,7 @@ function downloadCSV(rows: TxRecord[]) {
 
     return [
       r.payment_reference,
+      r.invoice_number ? `PAY-${new Date(r.completed_at || r.created_at).getFullYear()}-${r.invoice_number}` : '',
       fmtDate(r.created_at),
       r.completed_at ? fmtDate(r.completed_at) : '',
       STATUS_LABELS[ds] || ds,

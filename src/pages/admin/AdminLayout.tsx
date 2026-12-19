@@ -1,6 +1,6 @@
 import { ReactNode, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, Menu, X, Lock, Shield, Home, FileCheck, Users, Mail, MessageSquare, CreditCard, IndianRupee, LayoutDashboard, DollarSign, Tag, Settings, Wallet, AlertTriangle, Undo2, BarChart2, UserSearch, ScanFace, ShieldCheck, Bell, Send, Smartphone, Building2, ReceiptText, Database, Landmark, Ticket, Gift } from 'lucide-react';
+import { LogOut, Menu, X, Lock, Shield, Home, FileCheck, Users, Mail, MessageSquare, CreditCard, IndianRupee, LayoutDashboard, DollarSign, Tag, Settings, Wallet, AlertTriangle, Undo2, BarChart2, UserSearch, ScanFace, ShieldCheck, Bell, Send, Smartphone, Building2, ReceiptText, Database, Landmark, Ticket, Gift, CalendarClock } from 'lucide-react';
 import Footer from '../../components/Footer';
 import { useSessionTimeout } from '../../hooks/useSessionTimeout';
 import SessionTimeoutModal from '../../components/SessionTimeoutModal';
@@ -48,6 +48,7 @@ const ICON_MAP: Record<string, any> = {
   Landmark,
   Ticket,
   Gift,
+  CalendarClock,
 };
 
 interface MenuSection {
@@ -96,6 +97,7 @@ const MENU_SECTIONS: MenuSection[] = [
       { key: 'dashboard-notification', name: 'Dashboard Notification', path: '/admin/dashboard-notification', icon: 'Bell' },
       { key: 'database-backup', name: 'Database Backup', path: '/admin/database-backup', icon: 'Database' },
       { key: 'gateway-settlement', name: 'Payment Gateway Settlement', path: '/admin/gateway-settlement', icon: 'Landmark' },
+      { key: 'banking-holidays', name: 'Banking Holidays', path: '/admin/banking-holidays', icon: 'CalendarClock' },
     ],
   },
   {

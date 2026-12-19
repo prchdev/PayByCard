@@ -61,6 +61,7 @@ interface PayoutRecord {
   kyc_required?: boolean;
   payout_mode?: string | null;
   settlement_time?: string | null;
+  expected_settlement_date?: string | null;
   gateway_settlement_status?: string | null;
 }
 
@@ -123,12 +124,19 @@ function statusBadgeClass(s: string | null | undefined): string {
   return 'bg-gray-100 text-gray-600';
 }
 
+function fmtSettlementDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 function downloadCSV(records: PayoutRecord[]) {
   const headers = [
     'Reference', 'Gateway', 'Payment Status', 'Card Last 4', 'Name on Card', 'Sender Name', 'Sender Email', 'Sender Mobile',
     'Beneficiary Name', 'Beneficiary Mobile', 'Beneficiary Email', 'Bank Name', 'Account Number', 'IFSC Code',
     'Base Amount', 'Charges', 'GST', 'Net Payout Amount',
-    'Payout Mode', 'Settlement Time', 'Gateway Settlement Status', 'Date',
+    'Payout Mode', 'Settlement Time', 'Expected Settlement', 'Gateway Settlement Status', 'Date',
   ];
   const escape = (v: any) => {
     const s = String(v ?? '');
@@ -161,6 +169,7 @@ function downloadCSV(records: PayoutRecord[]) {
     p.net_amount || p.amount,
     p.payout_mode || '',
     p.settlement_time || '',
+    p.expected_settlement_date ? fmtSettlementDate(p.expected_settlement_date) : '',
     p.gateway_settlement_status ? (GATEWAY_STTLMT_LABELS[p.gateway_settlement_status] || p.gateway_settlement_status) : '',
     fmtDate(p.created_at),
   ].map(escape).join(','));
@@ -658,6 +667,7 @@ export default function ManualPayout() {
                     <SortableTh label="Amount" sortKey="amount" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Payout Mode" sortKey="payoutMode" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <SortableTh label="Settlement" sortKey="settlement" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Expected Settlement</th>
                     <SortableTh label="Date" sortKey="date" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">KYC</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Remark</th>
@@ -725,6 +735,9 @@ export default function ManualPayout() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(payout.settlement_time)}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="text-xs text-gray-600 whitespace-nowrap">{payout.expected_settlement_date ? fmtSettlementDate(payout.expected_settlement_date) : '—'}</span>
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{fmtDate(payout.created_at)}</td>
                       <td className="px-4 py-3">

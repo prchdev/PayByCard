@@ -116,6 +116,8 @@ interface ChargesDetails {
   };
 }
 
+import { computeExpectedSettlementDate, fmtSettlementDateOnly } from '../utils/settlementDate';
+
 function formatSettlementTime(t: string): string {
   if (!t) return '';
   switch (t.toLowerCase()) {
@@ -298,6 +300,36 @@ export default function MakePayment() {
   const [allowSelfTransfer, setAllowSelfTransfer] = useState(true);
   const [userProfile, setUserProfile] = useState<{ full_name: string; email: string; mobile: string; pan_number: string } | null>(null);
   const [userBankAccounts, setUserBankAccounts] = useState<{ bank_account_number: string; ifsc_code: string }[]>([]);
+  const [bankingHolidays, setBankingHolidays] = useState<string[]>([]);
+  const [expectedSettlementDate, setExpectedSettlementDate] = useState<string | null>(null);
+
+  // Upcoming banking holidays for the Expected Settlement Date preview. The
+  // authoritative value is computed server-side when the payment is initiated.
+  useEffect(() => {
+    const fetchHolidays = async () => {
+      try {
+        const response = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-banking-holidays`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+              'Content-Type': 'application/json',
+              'x-pbc-session': sessionStorage.getItem('pbc_session') || localStorage.getItem('pbc_session') || '',
+            },
+            body: JSON.stringify({ userId }),
+          }
+        );
+        const result = await response.json();
+        if (response.ok && Array.isArray(result.holidays)) {
+          setBankingHolidays(result.holidays.map((h: any) => h.date));
+        }
+      } catch {
+        // Preview-only; a failure simply hides the preview row.
+      }
+    };
+    fetchHolidays();
+  }, [userId]);
 
 
   useEffect(() => {
@@ -1139,6 +1171,8 @@ export default function MakePayment() {
         console.error('Payment initiation error:', result);
         throw new Error(errorMessage);
       }
+
+      setExpectedSettlementDate(result.payment?.expectedSettlementDate || null);
 
       if (result.gatewayConfig) {
         gatewayOpened = true;
@@ -2432,6 +2466,16 @@ export default function MakePayment() {
                               </span>
                             </div>
                           )}
+                          {(() => {
+                            const st = selectedPaymentOption?.settlement_time || selectedCategory?.settlement_time || '';
+                            const expected = computeExpectedSettlementDate(st, bankingHolidays);
+                            return expected ? (
+                              <div className="flex justify-between">
+                                <span className="text-sm text-gray-600">Expected Settlement Date</span>
+                                <span className="text-sm font-medium text-gray-900">{fmtSettlementDateOnly(expected)}</span>
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                       </div>
                     )}
@@ -2532,7 +2576,7 @@ export default function MakePayment() {
                           <span className="text-sm font-medium text-gray-600">Amount</span>
                           <span className="text-sm font-bold text-gray-900">₹{paymentResult.amount}</span>
                         </div>
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center mb-2">
                           <span className="text-sm font-medium text-gray-600">Status</span>
                           <span className={`text-sm font-bold ${
                             isSuccess ? 'text-green-600' : 'text-red-600'
@@ -2540,6 +2584,12 @@ export default function MakePayment() {
                             {displayStatusLabel}
                           </span>
                         </div>
+                        {isSuccess && expectedSettlementDate && (
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm font-medium text-gray-600">Expected Settlement Date</span>
+                            <span className="text-sm font-bold text-gray-900">{fmtSettlementDateOnly(expectedSettlementDate)}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -2586,6 +2636,7 @@ export default function MakePayment() {
                         onClick={() => {
                           setCurrentStep(1);
                           setPaymentResult(null);
+                          setExpectedSettlementDate(null);
                           setSelectedBeneficiary(null);
                           setSelectedCategory(null);
                           setSelectedPaymentOption(null);

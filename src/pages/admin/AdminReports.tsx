@@ -56,6 +56,7 @@ interface TxRecord {
   sender: { full_name: string; email: string; mobile: string } | null;
   gateway_name: string | null;
   payout_mode?: string | null;
+  expected_settlement_date?: string | null;
   payout: {
     status: string;
     payout_reference: string | null;
@@ -186,6 +187,13 @@ const GATEWAY_STTLMT_CSV_LABELS: Record<string, string> = {
   no_tx_id: 'No Tx ID', not_applicable: 'N/A',
 };
 
+function fmtSettlementDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 function downloadCSV(rows: TxRecord[]) {
   const headers = [
     // Invoice header
@@ -201,7 +209,7 @@ function downloadCSV(rows: TxRecord[]) {
     // Gateway
     'Gateway Transaction Ref', 'Gateway Settlement Status',
     // Payout / Settlement Details
-    'Payout Mode', 'Settlement Time',
+    'Payout Mode', 'Settlement Time', 'Expected Settlement',
     'Payout Status', 'Payout Reference', 'Payout UTR / Ref No', 'Payout Date', 'Payout Confirmed Amount (INR)',
     // Refund
     'Refund Date',
@@ -267,6 +275,7 @@ function downloadCSV(rows: TxRecord[]) {
       // Payout / Settlement
       r.payout ? formatPayoutMode(r.payout.payout_type ?? r.payout_mode) : (r.payout_mode ? formatPayoutMode(r.payout_mode) : ''),
       r.category_details?.settlement_time || '',
+      r.expected_settlement_date ? fmtSettlementDate(r.expected_settlement_date) : '',
       payout?.status || '',
       payout?.payout_reference || '',
       payout?.utr_number || payout?.payout_reference_number || '',
@@ -1026,6 +1035,9 @@ function DetailModal({ record, onClose }: { record: TxRecord; onClose: () => voi
               <div><p className="text-gray-500 text-xs mb-0.5">Payment Option</p><p className="font-medium text-gray-900">{option}</p></div>
               <div><p className="text-gray-500 text-xs mb-0.5">Category</p><p className="font-medium text-gray-900">{record.category_details?.category_name || '—'}</p></div>
               <div><p className="text-gray-500 text-xs mb-0.5">Settlement Cycle</p><p className="font-medium text-gray-900">{formatSettlementTime(record.category_details?.settlement_time)}</p></div>
+              {record.expected_settlement_date && (
+                <div><p className="text-gray-500 text-xs mb-0.5">Expected Settlement Date</p><p className="font-medium text-gray-900">{fmtSettlementDate(record.expected_settlement_date)}</p></div>
+              )}
               {record.gateway_transaction_id && (
                 <div className="col-span-2"><p className="text-gray-500 text-xs mb-0.5">Gateway Transaction ID</p><p className="font-mono text-xs text-gray-900">{record.gateway_transaction_id}</p></div>
               )}
@@ -1588,6 +1600,7 @@ export default function AdminReports() {
                     <SortableTh label="Gateway Sttlmt" sortKey="gatewaySettlement" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Payout Mode" sortKey="payoutMode" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <SortableTh label="Settlement" sortKey="settlement" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
+                    <th className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap">Expected Settlement</th>
                     <SortableTh label="Payout" sortKey="payout" sortConfig={sortConfig} onSort={handleSort} className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap" />
                     <th className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wider px-4 py-3 whitespace-nowrap"></th>
                   </tr>
@@ -1648,6 +1661,9 @@ export default function AdminReports() {
                         </td>
                         <td className="px-4 py-3">
                           <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(r.category_details?.settlement_time)}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-xs text-gray-600 whitespace-nowrap">{r.expected_settlement_date ? fmtSettlementDate(r.expected_settlement_date) : '—'}</span>
                         </td>
                         <td className="px-4 py-3">
                           {r.payout ? (

@@ -93,6 +93,7 @@ serveUser(async (req: Request) => {
         created_at,
         completed_at,
         updated_at,
+        expected_settlement_date,
         beneficiary_details,
         category_details,
         selected_payment_option,

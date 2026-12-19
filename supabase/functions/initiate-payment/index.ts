@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { withUserSession } from "../_shared/session.ts";
 import { getPaymentRestrictions } from "../_shared/paymentRestrictions.ts";
 import { decryptGateway, getGatewayEncryptionKey } from "../_shared/gatewayCredentials.ts";
+import { computeExpectedSettlementDate } from "../_shared/settlementDate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -144,6 +145,25 @@ Deno.serve(withUserSession(async (req: Request) => {
     // settlement_time always comes from payment_options (the card-type row the
     // admin configures on the Payment Options page), NOT from payment_categories.
     const settlementTime = payOption.settlement_time || "";
+
+    // ── Expected settlement date (server-authoritative) ────────────────────
+    // Computed from the payment option's settlement cycle and the banking
+    // holidays table; weekends and back-to-back holidays shift the date
+    // forward to the next working day. Non-fatal if lookup fails.
+    let expectedSettlementDate: string | null = null;
+    try {
+      const { data: holidayRows } = await supabase
+        .from("banking_holidays")
+        .select("holiday_date")
+        .gte("holiday_date", new Date().toISOString().slice(0, 10));
+      expectedSettlementDate = computeExpectedSettlementDate(
+        settlementTime,
+        (holidayRows || []).map((r: any) => String(r.holiday_date).slice(0, 10))
+      );
+    } catch (holidayErr) {
+      console.error("Banking holiday lookup failed (non-fatal):", holidayErr);
+    }
+
     const serverCategoryDetails = payCategory
       ? {
           category_name: payCategory.category_name,
@@ -469,6 +489,7 @@ Deno.serve(withUserSession(async (req: Request) => {
         category_details: serverCategoryDetails,
         selected_payment_option: serverPaymentOptionDetails,
         payment_option_name: serverPaymentOptionDetails.category_name || cardType || null,
+        expected_settlement_date: expectedSettlementDate,
       })
       .select()
       .single();
@@ -527,6 +548,7 @@ Deno.serve(withUserSession(async (req: Request) => {
           amount: payment.amount,
           totalAmount: payment.total_amount,
           status: payment.status,
+          expectedSettlementDate: payment.expected_settlement_date,
         },
         gatewayConfig: gatewayConfig,
       }),

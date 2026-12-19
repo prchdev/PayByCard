@@ -48,6 +48,7 @@ serveAdmin(async (req: Request) => {
         id, payment_reference, amount, charges, gst, total_amount, status,
         created_at, user_id, beneficiary_id, payment_gateway_id,
         gateway_transaction_id, card_type, gateway_environment,
+        expected_settlement_date,
         payment_category_id, gateway_settlement_status, auto_payout_failed,
         payout_mode, category_details, payment_gateway_settings(*), beneficiaries(*)
       `)
@@ -154,6 +155,7 @@ serveAdmin(async (req: Request) => {
             gateway_environment: payment.gateway_environment || null,
             kyc_required: categoryDetails.kyc_required,
             settlement_time: storedSettlementTime(payment),
+            expected_settlement_date: payment.expected_settlement_date ?? null,
             payout_mode: isAutoFailed ? "manual" : (payment.payout_mode ?? gw?.payout_mode ?? null),
             gateway_settlement_status: payment.gateway_settlement_status ?? null,
             sender: u ? { full_name: `${u.first_name || ""} ${u.last_name || ""}`.trim(), email: u.email, mobile: u.mobile_number } : null,
@@ -203,6 +205,7 @@ serveAdmin(async (req: Request) => {
           payment_status: pm?.status || null,
           kyc_required: categoryDetails.kyc_required,
           settlement_time: storedSettlementTime(pm),
+          expected_settlement_date: pm?.expected_settlement_date ?? payout.expected_settlement_date ?? null,
           payout_mode: pm?.payout_mode ?? gw?.payout_mode ?? payout.payout_mode ?? null,
           gateway_settlement_status: pm?.gateway_settlement_status ?? null,
           sender: u ? { full_name: `${u.first_name || ""} ${u.last_name || ""}`.trim(), email: u.email, mobile: u.mobile_number } : null,

@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useDashboardContext } from '../hooks/useDashboardContext';
+import { fmtSettlementDateOnly } from '../utils/settlementDate';
 
 interface Transaction {
   id: string;
@@ -38,6 +39,7 @@ interface Transaction {
   created_at: string;
   completed_at: string | null;
   updated_at: string;
+  expected_settlement_date?: string | null;
   beneficiary_details: any;
   category_details: any;
   selected_payment_option: any;
@@ -638,6 +640,9 @@ export default function MyTransactions() {
                     ['Environment', selectedTxn.gateway_environment === 'test' ? 'Test Mode' : selectedTxn.gateway_environment === 'production' ? 'Live' : null],
                     ['Completed At', selectedTxn.completed_at ? fmtDate(selectedTxn.completed_at) : (selectedTxn.payout?.completed_at && (selectedTxn.display_status === 'completed') ? fmtDate(selectedTxn.payout.completed_at) : null)],
                     ['UTR Number', selectedTxn.payout?.utr_number],
+                    ...(!['completed', 'refunded', 'refund_pending'].includes(selectedTxn.display_status || selectedTxn.status) && selectedTxn.expected_settlement_date
+                      ? [['Expected Settlement Date', fmtSettlementDateOnly(selectedTxn.expected_settlement_date)]]
+                      : []),
                   ].filter(([, v]) => v).map(([label, value]) => (
                     <div key={label} className="flex justify-between gap-4">
                       <span className="text-gray-500 flex-shrink-0">{label}</span>

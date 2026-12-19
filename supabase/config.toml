@@ -404,6 +404,15 @@ verify_jwt = false
 [functions.admin-business-settings]
 verify_jwt = false
 
+[functions.get-banking-holidays]
+verify_jwt = false
+
+[functions.admin-get-banking-holidays]
+verify_jwt = false
+
+[functions.admin-save-banking-holidays]
+verify_jwt = false
+
 
 
 

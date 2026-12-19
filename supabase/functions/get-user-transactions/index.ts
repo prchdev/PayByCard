@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 // Deploy 2026-12-18: redeployed session-aware build (serveUser) with x-pbc-* CORS headers.
 
 import { serveUser } from "../_shared/session.ts";
+import { computeExpectedSettlementDate, computeExpectedSettlementTimestamp } from "../_shared/settlementDate.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -191,6 +192,11 @@ serveUser(async (req: Request) => {
 
     const paymentIds = payments.map((p: any) => p.id);
 
+    // Holidays for recomputing the expected settlement date on read — older
+    // records may hold a wrongly-shifted instant date or an unshifted cycle date.
+    const { data: holidayRows } = await supabase.from("banking_holidays").select("holiday_date");
+    const holidayDates = (holidayRows || []).map((r: any) => String(r.holiday_date).slice(0, 10));
+
     // Card link verification status distinguishes "Card Verification Pending"
     // (photos not uploaded yet) from "Card In Review" (photos uploaded, awaiting
     // admin review) — mirrors the mobile app's transaction statuses.
@@ -251,8 +257,13 @@ serveUser(async (req: Request) => {
         displayStatus === "merchant_kyc_pending" && onboardingMap[payment.id]
           ? `${appUrl}/merchant-onboarding?token=${onboardingMap[payment.id]}`
           : null;
+      const st = payment.category_details?.settlement_time;
+      const txDate = new Date(payment.created_at);
       return {
         ...payment,
+        expected_settlement_date:
+          computeExpectedSettlementDate(st, holidayDates, txDate) ?? payment.expected_settlement_date ?? null,
+        expected_settlement_at: computeExpectedSettlementTimestamp(st, holidayDates, txDate),
         display_status: displayStatus,
         merchant_kyc_url: merchantKycUrl,
         payout: payout

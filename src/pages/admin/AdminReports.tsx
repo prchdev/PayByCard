@@ -57,6 +57,7 @@ interface TxRecord {
   gateway_name: string | null;
   payout_mode?: string | null;
   expected_settlement_date?: string | null;
+  expected_settlement_at?: string | null;
   payout: {
     status: string;
     payout_reference: string | null;
@@ -194,6 +195,20 @@ function fmtSettlementDate(iso: string | null | undefined): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+// Formats an expected-settlement timestamp (instant = +2h, cycles = 11:00 PM IST).
+// Falls back to a date-only value by assuming the 11:00 PM IST cut-off.
+function fmtSettlementMoment(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const full = String(iso).length > 10 ? iso : `${String(iso)}T17:30:00.000Z`;
+  const d = new Date(full);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 function downloadCSV(rows: TxRecord[]) {
   const headers = [
     // Invoice header
@@ -275,7 +290,7 @@ function downloadCSV(rows: TxRecord[]) {
       // Payout / Settlement
       r.payout ? formatPayoutMode(r.payout.payout_type ?? r.payout_mode) : (r.payout_mode ? formatPayoutMode(r.payout_mode) : ''),
       r.category_details?.settlement_time || '',
-      r.expected_settlement_date ? fmtSettlementDate(r.expected_settlement_date) : '',
+      r.expected_settlement_date ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : '',
       payout?.status || '',
       payout?.payout_reference || '',
       payout?.utr_number || payout?.payout_reference_number || '',
@@ -1036,7 +1051,7 @@ function DetailModal({ record, onClose }: { record: TxRecord; onClose: () => voi
               <div><p className="text-gray-500 text-xs mb-0.5">Category</p><p className="font-medium text-gray-900">{record.category_details?.category_name || '—'}</p></div>
               <div><p className="text-gray-500 text-xs mb-0.5">Settlement Cycle</p><p className="font-medium text-gray-900">{formatSettlementTime(record.category_details?.settlement_time)}</p></div>
               {record.expected_settlement_date && (
-                <div><p className="text-gray-500 text-xs mb-0.5">Expected Settlement Date</p><p className="font-medium text-gray-900">{fmtSettlementDate(record.expected_settlement_date)}</p></div>
+                <div><p className="text-gray-500 text-xs mb-0.5">Expected Settlement Date</p><p className="font-medium text-gray-900">{fmtSettlementMoment(record.expected_settlement_at || record.expected_settlement_date)}</p></div>
               )}
               {record.gateway_transaction_id && (
                 <div className="col-span-2"><p className="text-gray-500 text-xs mb-0.5">Gateway Transaction ID</p><p className="font-mono text-xs text-gray-900">{record.gateway_transaction_id}</p></div>
@@ -1663,7 +1678,7 @@ export default function AdminReports() {
                           <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(r.category_details?.settlement_time)}</span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="text-xs text-gray-600 whitespace-nowrap">{r.expected_settlement_date ? fmtSettlementDate(r.expected_settlement_date) : '—'}</span>
+                          <span className="text-xs text-gray-600 whitespace-nowrap">{r.expected_settlement_date ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : '—'}</span>
                         </td>
                         <td className="px-4 py-3">
                           {r.payout ? (

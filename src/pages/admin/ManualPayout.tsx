@@ -62,6 +62,7 @@ interface PayoutRecord {
   payout_mode?: string | null;
   settlement_time?: string | null;
   expected_settlement_date?: string | null;
+  expected_settlement_at?: string | null;
   gateway_settlement_status?: string | null;
 }
 
@@ -131,6 +132,20 @@ function fmtSettlementDate(iso: string | null | undefined): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+// Formats an expected-settlement timestamp (instant = +2h, cycles = 11:00 PM IST).
+// Falls back to a date-only value by assuming the 11:00 PM IST cut-off.
+function fmtSettlementMoment(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const full = String(iso).length > 10 ? iso : `${String(iso)}T17:30:00.000Z`;
+  const d = new Date(full);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 function downloadCSV(records: PayoutRecord[]) {
   const headers = [
     'Reference', 'Gateway', 'Payment Status', 'Card Last 4', 'Name on Card', 'Sender Name', 'Sender Email', 'Sender Mobile',
@@ -169,7 +184,7 @@ function downloadCSV(records: PayoutRecord[]) {
     p.net_amount || p.amount,
     p.payout_mode || '',
     p.settlement_time || '',
-    p.expected_settlement_date ? fmtSettlementDate(p.expected_settlement_date) : '',
+    p.expected_settlement_date ? fmtSettlementMoment(p.expected_settlement_at || p.expected_settlement_date) : '',
     p.gateway_settlement_status ? (GATEWAY_STTLMT_LABELS[p.gateway_settlement_status] || p.gateway_settlement_status) : '',
     fmtDate(p.created_at),
   ].map(escape).join(','));
@@ -737,7 +752,7 @@ export default function ManualPayout() {
                         <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(payout.settlement_time)}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-xs text-gray-600 whitespace-nowrap">{payout.expected_settlement_date ? fmtSettlementDate(payout.expected_settlement_date) : '—'}</span>
+                        <span className="text-xs text-gray-600 whitespace-nowrap">{payout.expected_settlement_date ? fmtSettlementMoment(payout.expected_settlement_at || payout.expected_settlement_date) : '—'}</span>
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{fmtDate(payout.created_at)}</td>
                       <td className="px-4 py-3">

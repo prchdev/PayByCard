@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { withSignedKycUrls } from "../_shared/kycUrls.ts";
 
 import { serveAdmin } from "../_shared/session.ts";
+import { computeExpectedSettlementDate, computeExpectedSettlementTimestamp } from "../_shared/settlementDate.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -272,6 +273,9 @@ serveAdmin(async (req: Request) => {
     }
 
     // Enrich payments
+    const { data: holidayRows } = await supabase.from("banking_holidays").select("holiday_date");
+    const holidayDates = (holidayRows || []).map((r: any) => String(r.holiday_date).slice(0, 10));
+
     const enriched = payments.map((payment: any) => {
       const payout = payoutMap[payment.id] ?? null;
       const sender = userMap[payment.user_id] ?? null;
@@ -284,8 +288,15 @@ serveAdmin(async (req: Request) => {
         (categoryName ? settlementTimeMap[categoryName] : "") ||
         "";
 
+      // Recompute on read — older records may hold a wrongly-shifted instant
+      // date or an unshifted cycle date.
+      const txDate = new Date(payment.created_at);
+
       return {
         ...payment,
+        expected_settlement_date:
+          computeExpectedSettlementDate(settlementTime, holidayDates, txDate) ?? payment.expected_settlement_date ?? null,
+        expected_settlement_at: computeExpectedSettlementTimestamp(settlementTime, holidayDates, txDate),
         category_details: payment.category_details
           ? { ...payment.category_details, settlement_time: settlementTime }
           : payment.category_details,

@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { withSignedKycUrls } from "../_shared/kycUrls.ts";
 
 import { serveAdmin } from "../_shared/session.ts";
+import { computeExpectedSettlementDate, computeExpectedSettlementTimestamp } from "../_shared/settlementDate.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -89,6 +90,16 @@ serveAdmin(async (req: Request) => {
       .not("payments.status", "in", '("completed","refunded","cancelled")')
       .order("created_at", { ascending: false });
 
+    // Holidays for recomputing the expected settlement date on read — older
+    // records may hold a wrongly-shifted instant date or an unshifted cycle date.
+    const { data: holidayRows } = await supabase.from("banking_holidays").select("holiday_date");
+    const holidayDates = (holidayRows || []).map((r: any) => String(r.holiday_date).slice(0, 10));
+    const recomputeSettlement = (settlementTime: string | null | undefined, payment: any) => ({
+      expected_settlement_date:
+        computeExpectedSettlementDate(settlementTime, holidayDates, new Date(payment.created_at)) ?? payment?.expected_settlement_date ?? null,
+      expected_settlement_at: computeExpectedSettlementTimestamp(settlementTime, holidayDates, new Date(payment.created_at)),
+    });
+
     const payoutPaymentIds = new Set(
       (existingPayouts || []).map((p: any) => p.payment_id)
     );
@@ -155,7 +166,7 @@ serveAdmin(async (req: Request) => {
             gateway_environment: payment.gateway_environment || null,
             kyc_required: categoryDetails.kyc_required,
             settlement_time: storedSettlementTime(payment),
-            expected_settlement_date: payment.expected_settlement_date ?? null,
+            ...recomputeSettlement(storedSettlementTime(payment), payment),
             payout_mode: isAutoFailed ? "manual" : (payment.payout_mode ?? gw?.payout_mode ?? null),
             gateway_settlement_status: payment.gateway_settlement_status ?? null,
             sender: u ? { full_name: `${u.first_name || ""} ${u.last_name || ""}`.trim(), email: u.email, mobile: u.mobile_number } : null,
@@ -205,7 +216,7 @@ serveAdmin(async (req: Request) => {
           payment_status: pm?.status || null,
           kyc_required: categoryDetails.kyc_required,
           settlement_time: storedSettlementTime(pm),
-          expected_settlement_date: pm?.expected_settlement_date ?? payout.expected_settlement_date ?? null,
+          ...recomputeSettlement(storedSettlementTime(pm), pm ?? payout),
           payout_mode: pm?.payout_mode ?? gw?.payout_mode ?? payout.payout_mode ?? null,
           gateway_settlement_status: pm?.gateway_settlement_status ?? null,
           sender: u ? { full_name: `${u.first_name || ""} ${u.last_name || ""}`.trim(), email: u.email, mobile: u.mobile_number } : null,

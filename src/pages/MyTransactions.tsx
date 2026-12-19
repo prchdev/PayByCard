@@ -19,7 +19,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useDashboardContext } from '../hooks/useDashboardContext';
-import { fmtSettlementDateOnly } from '../utils/settlementDate';
+import { fmtSettlementDateOnly, fmtSettlementDateTime } from '../utils/settlementDate';
 
 interface Transaction {
   id: string;
@@ -40,6 +40,7 @@ interface Transaction {
   completed_at: string | null;
   updated_at: string;
   expected_settlement_date?: string | null;
+  expected_settlement_at?: string | null;
   beneficiary_details: any;
   category_details: any;
   selected_payment_option: any;
@@ -643,8 +644,8 @@ export default function MyTransactions() {
                     ...((selectedTxn.display_status || selectedTxn.status) === 'refund_pending' && selectedTxn.created_at
                       ? [['Expected Refund Date', fmtSettlementDateOnly(new Date(new Date(selectedTxn.created_at).getTime() + 14 * 86400000).toISOString())]]
                       : []),
-                    ...(!['completed', 'refunded', 'refund_pending'].includes(selectedTxn.display_status || selectedTxn.status) && selectedTxn.expected_settlement_date
-                      ? [['Expected Settlement Date', fmtSettlementDateOnly(selectedTxn.expected_settlement_date)]]
+                    ...(!['completed', 'refunded', 'refund_pending'].includes(selectedTxn.display_status || selectedTxn.status) && (selectedTxn.expected_settlement_at || selectedTxn.expected_settlement_date)
+                      ? [['Expected Settlement Date', fmtSettlementDateTime(selectedTxn.expected_settlement_at || `${selectedTxn.expected_settlement_date}T17:30:00.000Z`)]]
                       : []),
                   ].filter(([, v]) => v).map(([label, value]) => (
                     <div key={label} className="flex justify-between gap-4">

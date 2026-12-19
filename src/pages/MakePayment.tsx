@@ -116,7 +116,7 @@ interface ChargesDetails {
   };
 }
 
-import { computeExpectedSettlementDate, fmtSettlementDateOnly } from '../utils/settlementDate';
+import { computeExpectedSettlementTimestamp, fmtSettlementDateTime } from '../utils/settlementDate';
 
 function formatSettlementTime(t: string): string {
   if (!t) return '';
@@ -301,7 +301,7 @@ export default function MakePayment() {
   const [userProfile, setUserProfile] = useState<{ full_name: string; email: string; mobile: string; pan_number: string } | null>(null);
   const [userBankAccounts, setUserBankAccounts] = useState<{ bank_account_number: string; ifsc_code: string }[]>([]);
   const [bankingHolidays, setBankingHolidays] = useState<string[]>([]);
-  const [expectedSettlementDate, setExpectedSettlementDate] = useState<string | null>(null);
+  const [expectedSettlementAt, setExpectedSettlementAt] = useState<string | null>(null);
 
   // Upcoming banking holidays for the Expected Settlement Date preview. The
   // authoritative value is computed server-side when the payment is initiated.
@@ -1172,7 +1172,12 @@ export default function MakePayment() {
         throw new Error(errorMessage);
       }
 
-      setExpectedSettlementDate(result.payment?.expectedSettlementDate || null);
+      setExpectedSettlementAt(
+        computeExpectedSettlementTimestamp(
+          selectedPaymentOption?.settlement_time || selectedCategory?.settlement_time || '',
+          bankingHolidays
+        ) || result.payment?.expectedSettlementDate || null
+      );
 
       if (result.gatewayConfig) {
         gatewayOpened = true;
@@ -2468,11 +2473,11 @@ export default function MakePayment() {
                           )}
                           {(() => {
                             const st = selectedPaymentOption?.settlement_time || selectedCategory?.settlement_time || '';
-                            const expected = computeExpectedSettlementDate(st, bankingHolidays);
+                            const expected = computeExpectedSettlementTimestamp(st, bankingHolidays);
                             return expected ? (
                               <div className="flex justify-between">
                                 <span className="text-sm text-gray-600">Expected Settlement Date</span>
-                                <span className="text-sm font-medium text-gray-900">{fmtSettlementDateOnly(expected)}</span>
+                                <span className="text-sm font-medium text-gray-900">{fmtSettlementDateTime(expected)}</span>
                               </div>
                             ) : null;
                           })()}
@@ -2584,10 +2589,10 @@ export default function MakePayment() {
                             {displayStatusLabel}
                           </span>
                         </div>
-                        {isSuccess && expectedSettlementDate && (
+                        {isSuccess && expectedSettlementAt && (
                           <div className="flex justify-between items-center">
                             <span className="text-sm font-medium text-gray-600">Expected Settlement Date</span>
-                            <span className="text-sm font-bold text-gray-900">{fmtSettlementDateOnly(expectedSettlementDate)}</span>
+                            <span className="text-sm font-bold text-gray-900">{fmtSettlementDateTime(expectedSettlementAt)}</span>
                           </div>
                         )}
                       </div>
@@ -2636,7 +2641,7 @@ export default function MakePayment() {
                         onClick={() => {
                           setCurrentStep(1);
                           setPaymentResult(null);
-                          setExpectedSettlementDate(null);
+                          setExpectedSettlementAt(null);
                           setSelectedBeneficiary(null);
                           setSelectedCategory(null);
                           setSelectedPaymentOption(null);

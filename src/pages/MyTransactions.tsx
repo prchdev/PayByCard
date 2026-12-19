@@ -640,6 +640,9 @@ export default function MyTransactions() {
                     ['Environment', selectedTxn.gateway_environment === 'test' ? 'Test Mode' : selectedTxn.gateway_environment === 'production' ? 'Live' : null],
                     ['Completed At', selectedTxn.completed_at ? fmtDate(selectedTxn.completed_at) : (selectedTxn.payout?.completed_at && (selectedTxn.display_status === 'completed') ? fmtDate(selectedTxn.payout.completed_at) : null)],
                     ['UTR Number', selectedTxn.payout?.utr_number],
+                    ...((selectedTxn.display_status || selectedTxn.status) === 'refund_pending' && selectedTxn.created_at
+                      ? [['Expected Refund Date', fmtSettlementDateOnly(new Date(new Date(selectedTxn.created_at).getTime() + 14 * 86400000).toISOString())]]
+                      : []),
                     ...(!['completed', 'refunded', 'refund_pending'].includes(selectedTxn.display_status || selectedTxn.status) && selectedTxn.expected_settlement_date
                       ? [['Expected Settlement Date', fmtSettlementDateOnly(selectedTxn.expected_settlement_date)]]
                       : []),

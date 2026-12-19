@@ -11,6 +11,8 @@ import {
   Trash2,
   Pencil,
   X,
+  ChevronLeft,
+  ChevronRight,
   CalendarDays,
   FileSpreadsheet,
 } from 'lucide-react';
@@ -27,6 +29,8 @@ interface HolidayRecord {
 }
 
 const inputCls = "w-full px-4 py-2.5 border-2 border-gray-300 rounded-xl focus:border-[#8c76f0] focus:ring-4 focus:ring-purple-50 outline-none transition-all";
+
+const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
 function SectionCard({ icon: Icon, title, subtitle, children }: {
   icon: any; title: string; subtitle?: string; children: React.ReactNode;
@@ -79,6 +83,16 @@ export default function BankingHolidays() {
   // Excel upload state
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
+
+  // Paging (client-side; the list endpoint returns all holidays)
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const totalRows = holidays.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedHolidays = holidays.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const rangeStart = totalRows === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(safePage * pageSize, totalRows);
 
   const callSave = useCallback(async (payload: Record<string, unknown>) => {
     const response = await fetch(
@@ -155,6 +169,7 @@ export default function BankingHolidays() {
       if (data.success) {
         setMessage({ type: 'success', text: editingId ? 'Holiday updated successfully' : 'Holiday added successfully' });
         setShowForm(false);
+        setPage(1);
         fetchHolidays();
       } else {
         setMessage({ type: 'error', text: data.error || 'Failed to save the holiday' });
@@ -175,6 +190,7 @@ export default function BankingHolidays() {
       const data = await callSave({ action: 'delete', id: h.id });
       if (data.success) {
         setMessage({ type: 'success', text: 'Holiday deleted successfully' });
+        setPage(1);
         fetchHolidays();
       } else {
         setMessage({ type: 'error', text: data.error || 'Failed to delete the holiday' });
@@ -247,6 +263,7 @@ export default function BankingHolidays() {
           .then((data) => {
             if (data.success) {
               setMessage({ type: 'success', text: `${data.imported} holiday${data.imported === 1 ? '' : 's'} imported successfully.` });
+              setPage(1);
               fetchHolidays();
             } else {
               setMessage({ type: 'error', text: data.error || 'Failed to import holidays' });
@@ -409,7 +426,7 @@ export default function BankingHolidays() {
                   </tr>
                 </thead>
                 <tbody>
-                  {holidays.map((h) => (
+                  {pagedHolidays.map((h) => (
                     <tr key={h.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                       <td className="py-3 px-4 text-sm font-medium text-gray-900">{h.date}</td>
                       <td className="py-3 px-4 text-sm text-gray-700">{h.purpose}</td>
@@ -439,6 +456,45 @@ export default function BankingHolidays() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {totalRows > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-200">
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <span>Rows per page</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="px-2 py-1.5 border-2 border-gray-300 rounded-lg text-sm focus:border-[#8c76f0] outline-none"
+                >
+                  {PAGE_SIZE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span className="text-gray-500">Showing {rangeStart}–{rangeEnd} of {totalRows}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage(safePage - 1)}
+                  disabled={safePage <= 1}
+                  className="p-2 border-2 border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  title="Previous page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-sm text-gray-600 px-2">Page {safePage} of {totalPages}</span>
+                <button
+                  onClick={() => setPage(safePage + 1)}
+                  disabled={safePage >= totalPages}
+                  className="p-2 border-2 border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  title="Next page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           )}
         </SectionCard>

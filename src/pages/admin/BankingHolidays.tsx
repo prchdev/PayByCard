@@ -19,6 +19,7 @@ import {
 import * as XLSX from 'xlsx';
 import AdminLayout from './AdminLayout';
 import { useAdminPermission } from './useAdminPermission';
+import { useTableSort, SortableTh } from './TableSort';
 
 interface HolidayRecord {
   id: string;
@@ -87,10 +88,23 @@ export default function BankingHolidays() {
   // Paging (client-side; the list endpoint returns all holidays)
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const { sortedData: sortedHolidays, sortConfig, handleSort } = useTableSort<HolidayRecord>(
+    holidays,
+    (h, key) => {
+      if (key === 'date') return h.date;
+      if (key === 'purpose') return h.purpose;
+      if (key === 'lastUpdated') return h.updatedAt || h.createdAt || '';
+      return null;
+    }
+  );
+  const onSort = (key: string) => {
+    handleSort(key);
+    setPage(1);
+  };
   const totalRows = holidays.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pagedHolidays = holidays.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pagedHolidays = sortedHolidays.slice((safePage - 1) * pageSize, safePage * pageSize);
   const rangeStart = totalRows === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const rangeEnd = Math.min(safePage * pageSize, totalRows);
 
@@ -419,9 +433,9 @@ export default function BankingHolidays() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Date</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Purpose of Holiday</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Last Updated</th>
+                    <SortableTh label="Date" sortKey="date" sortConfig={sortConfig} onSort={onSort} className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider" />
+                    <SortableTh label="Purpose of Holiday" sortKey="purpose" sortConfig={sortConfig} onSort={onSort} className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider" />
+                    <SortableTh label="Last Updated" sortKey="lastUpdated" sortConfig={sortConfig} onSort={onSort} className="text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider" />
                     {canEdit && <th className="text-right py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>}
                   </tr>
                 </thead>

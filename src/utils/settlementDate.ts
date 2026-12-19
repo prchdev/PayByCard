@@ -42,26 +42,28 @@ export function computeExpectedSettlementDate(
   const target = new Date(
     Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
   );
+
+  // A working day is any date NOT present in the admin-maintained banking
+  // holiday list — which already includes every non-working Saturday and
+  // Sunday. Working days are NEVER inferred from the day of week.
+  const isWorkingDay = (d: Date): boolean => !holidaySet.has(isoOf(d));
+
   // T+0: settle on the transaction date when it is a working day, otherwise the
   // next working day. T+N (N>=1): count N working days strictly after the
   // transaction date (cap 400 iterations).
   let remaining = days;
   if (remaining === 0) {
     for (let i = 0; i < 400; i++) {
-      const dow = target.getUTCDay();
-      const iso = isoOf(target);
-      if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) return iso;
+      if (isWorkingDay(target)) return isoOf(target);
       target.setUTCDate(target.getUTCDate() + 1);
     }
     return isoOf(target);
   }
   for (let i = 0; i < 400; i++) {
     target.setUTCDate(target.getUTCDate() + 1);
-    const dow = target.getUTCDay();
-    const iso = isoOf(target);
-    if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) {
+    if (isWorkingDay(target)) {
       remaining--;
-      if (remaining === 0) return iso;
+      if (remaining === 0) return isoOf(target);
     }
   }
   return isoOf(target);

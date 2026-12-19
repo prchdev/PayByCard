@@ -125,13 +125,6 @@ function statusBadgeClass(s: string | null | undefined): string {
   return 'bg-gray-100 text-gray-600';
 }
 
-function fmtSettlementDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
-  if (isNaN(d.getTime())) return String(iso);
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
-
 // Formats an expected-settlement timestamp (instant = +2h, cycles = 11:00 PM IST).
 // Falls back to a date-only value by assuming the 11:00 PM IST cut-off.
 function fmtSettlementMoment(iso: string | null | undefined): string {

@@ -2,9 +2,11 @@
 // Settlement cycles: instant / same_day / t+0 … t+5.
 // - Instant settles the same day within 2 hours of the transaction — the date is
 //   ALWAYS the transaction date itself, even on weekends/banking holidays.
-// - T+N settles N calendar days after the transaction date at 11:00 PM (the
-//   settlement cut-off). If that date falls on a weekend or banking holiday,
-//   it shifts forward to the next working day (back-to-back holidays handled).
+// - T+N settles on the Nth WORKING day after the transaction date (weekends and
+//   banking holidays are skipped while counting, back-to-back included) at
+//   11:00 PM IST (the settlement cut-off).
+// - T+0 (non-instant) settles the same day at 11:00 PM if it is a working day,
+//   otherwise on the next working day.
 
 export function settlementDaysFromTime(t: string | null | undefined): number | null {
   if (!t) return null;
@@ -19,9 +21,12 @@ export function settlementDaysFromTime(t: string | null | undefined): number | n
 }
 
 // Instant/same-day cycles settle within 2 hours on the transaction date itself —
-// they never shift for weekends or banking holidays.
+// they never shift for weekends or banking holidays. T+0 is NOT instant: it
+// settles at the 11:00 PM cut-off on the next working day.
 export function isInstantSettlement(t: string | null | undefined): boolean {
-  return settlementDaysFromTime(t) === 0;
+  if (!t) return false;
+  const s = String(t).trim().toLowerCase().replace(/\s+/g, "");
+  return s === "instant" || s === "same_day" || s === "sameday";
 }
 
 function isoOf(d: Date): string {
@@ -37,29 +42,43 @@ export function computeExpectedSettlementDate(
   if (days === null) return null;
 
   // Instant: the transaction date itself, never shifted.
-  if (days === 0) return isoOf(from);
+  if (isInstantSettlement(settlementTime)) return isoOf(from);
 
+  // Count `days` working days, skipping weekends and banking holidays while
+  // counting (cap 400 iterations). T+0 may land on the transaction date itself
+  // when it is a working day; T+1+ count strictly after it.
   const holidaySet = new Set((holidays || []).map((h) => String(h).slice(0, 10)));
-
-  // Base target: transaction date + N calendar days; 11:00 PM is the day's
-  // settlement cut-off (only the date is stored/shown for cycles).
   const target = new Date(
-    Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + days)
+    Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())
   );
-
-  // Shift forward past weekends and banking holidays (cap 60 iterations).
-  for (let i = 0; i < 60; i++) {
+  // T+0: settle on the transaction date when it is a working day, otherwise the
+  // next working day. T+N (N>=1): count N working days strictly after the
+  // transaction date (cap 400 iterations).
+  let remaining = days;
+  if (remaining === 0) {
+    for (let i = 0; i < 400; i++) {
+      const dow = target.getUTCDay();
+      const iso = isoOf(target);
+      if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) return iso;
+      target.setUTCDate(target.getUTCDate() + 1);
+    }
+    return isoOf(target);
+  }
+  for (let i = 0; i < 400; i++) {
+    target.setUTCDate(target.getUTCDate() + 1);
     const dow = target.getUTCDay();
     const iso = isoOf(target);
-    if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) return iso;
-    target.setUTCDate(target.getUTCDate() + 1);
+    if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) {
+      remaining--;
+      if (remaining === 0) return iso;
+    }
   }
   return isoOf(target);
 }
 
 // Full expected settlement timestamp for display: instant = transaction time + 2
-// hours; cycles = T+N date (holiday-shifted) at 23:00 IST. Returns an ISO UTC
-// timestamp, or null when the cycle is unrecognised.
+// hours; cycles = T+N date (working-day counted) at 23:00 IST. Returns an ISO
+// UTC timestamp, or null when the cycle is unrecognised.
 export function computeExpectedSettlementTimestamp(
   settlementTime: string | null | undefined,
   holidays: string[],

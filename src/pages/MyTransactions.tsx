@@ -644,7 +644,7 @@ export default function MyTransactions() {
                     ...((selectedTxn.display_status || selectedTxn.status) === 'refund_pending' && selectedTxn.created_at
                       ? [['Expected Refund Date', fmtSettlementDateOnly(new Date(new Date(selectedTxn.created_at).getTime() + 14 * 86400000).toISOString())]]
                       : []),
-                    ...(!['completed', 'refunded', 'refund_pending'].includes(selectedTxn.display_status || selectedTxn.status) && (selectedTxn.expected_settlement_at || selectedTxn.expected_settlement_date)
+                    ...(!['completed', 'refunded', 'refund_pending', 'failed', 'cancelled'].includes(selectedTxn.display_status || selectedTxn.status) && (selectedTxn.expected_settlement_at || selectedTxn.expected_settlement_date)
                       ? [['Expected Settlement Date', fmtSettlementDateTime(selectedTxn.expected_settlement_at || `${selectedTxn.expected_settlement_date}T17:30:00.000Z`)]]
                       : []),
                   ].filter(([, v]) => v).map(([label, value]) => (

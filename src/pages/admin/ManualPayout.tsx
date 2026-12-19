@@ -177,7 +177,7 @@ function downloadCSV(records: PayoutRecord[]) {
     p.net_amount || p.amount,
     p.payout_mode || '',
     p.settlement_time || '',
-    p.expected_settlement_date ? fmtSettlementMoment(p.expected_settlement_at || p.expected_settlement_date) : '',
+    (p.expected_settlement_date && !['failed', 'cancelled'].includes(p.payment_status || p.status)) ? fmtSettlementMoment(p.expected_settlement_at || p.expected_settlement_date) : '',
     p.gateway_settlement_status ? (GATEWAY_STTLMT_LABELS[p.gateway_settlement_status] || p.gateway_settlement_status) : '',
     fmtDate(p.created_at),
   ].map(escape).join(','));
@@ -758,7 +758,7 @@ export default function ManualPayout() {
                         <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(payout.settlement_time)}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-xs text-gray-600 whitespace-nowrap">{payout.expected_settlement_date ? fmtSettlementMoment(payout.expected_settlement_at || payout.expected_settlement_date) : '—'}</span>
+                        <span className="text-xs text-gray-600 whitespace-nowrap">{payout.expected_settlement_date && !['failed', 'cancelled'].includes(payout.payment_status || payout.status) ? fmtSettlementMoment(payout.expected_settlement_at || payout.expected_settlement_date) : '—'}</span>
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{fmtDate(payout.created_at)}</td>
                       <td className="px-4 py-3">

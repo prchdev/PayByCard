@@ -298,7 +298,7 @@ function downloadCSV(rows: TxRecord[]) {
       // Payout / Settlement
       r.payout ? formatPayoutMode(r.payout.payout_type ?? r.payout_mode) : (r.payout_mode ? formatPayoutMode(r.payout_mode) : ''),
       r.category_details?.settlement_time || '',
-      r.expected_settlement_date ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : '',
+      ds === 'failed' || ds === 'cancelled' ? '' : (r.expected_settlement_date ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : ''),
       ds === 'refund_pending' ? fmtExpectedRefundDate(r.created_at) : '',
       payout?.status || '',
       payout?.payout_reference || '',
@@ -1062,7 +1062,7 @@ function DetailModal({ record, onClose }: { record: TxRecord; onClose: () => voi
               {(record.display_status || record.status) === 'refund_pending' && (
                 <div><p className="text-gray-500 text-xs mb-0.5">Expected Refund Date</p><p className="font-medium text-gray-900">{fmtExpectedRefundDate(record.created_at)}</p></div>
               )}
-              {record.expected_settlement_date && (
+              {record.expected_settlement_date && !['failed', 'cancelled'].includes(record.display_status || record.status) && (
                 <div><p className="text-gray-500 text-xs mb-0.5">Expected Settlement Date</p><p className="font-medium text-gray-900">{fmtSettlementMoment(record.expected_settlement_at || record.expected_settlement_date)}</p></div>
               )}
               {record.gateway_transaction_id && (
@@ -1691,7 +1691,7 @@ export default function AdminReports() {
                           <span className="text-xs text-gray-600 whitespace-nowrap">{formatSettlementTime(r.category_details?.settlement_time)}</span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="text-xs text-gray-600 whitespace-nowrap">{r.expected_settlement_date ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : '—'}</span>
+                          <span className="text-xs text-gray-600 whitespace-nowrap">{r.expected_settlement_date && ds !== 'failed' && ds !== 'cancelled' ? fmtSettlementMoment(r.expected_settlement_at || r.expected_settlement_date) : '—'}</span>
                         </td>
                         <td className="px-4 py-3">
                           <span className="text-xs text-gray-600 whitespace-nowrap">{ds === 'refund_pending' ? fmtExpectedRefundDate(r.created_at) : '—'}</span>

@@ -66,6 +66,11 @@ serveAdmin(async (req: Request) => {
       total: "total_amount",
       status: "status",
       cardLast4: "card_last_four",
+      // Stored date-only settlement date; the +2h instant timestamp and 11 PM
+      // cycle cut-off order identically by day.
+      expectedSettlement: "expected_settlement_date",
+      // Refund date = created_at + 14 days, so created_at orders identically.
+      expectedRefund: "created_at",
     };
     const sortColumn = sortKey ? sortColumnMap[sortKey] : null;
     const sortAscending = sortDir === "asc";

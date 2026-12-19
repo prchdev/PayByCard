@@ -75,7 +75,7 @@
     },
     "admin-get-all-transactions": {
       "hasChanged": false,
-      "hash": "a94c3b748c6ae4f3ab0a838572537b4dd50ec1d4279dd542b9da342a016082fcee5a983097645feef4244e2f91a3ceb29378bbd83fce5bdbec5b3beb8b758768"
+      "hash": "34bd57376830c00465bf9f36b6ddf37bfba1c07eaa9fdfc9f8d5aa2394ebc8f6ee5a983097645feef4244e2f91a3ceb29378bbd83fce5bdbec5b3beb8b758768"
     },
     "admin-get-backup-history": {
       "hasChanged": false,

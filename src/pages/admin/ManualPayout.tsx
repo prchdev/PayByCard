@@ -474,9 +474,16 @@ export default function ManualPayout() {
     const matchesStatus = !statusFilter || rawStatus === statusFilter ||
       (statusFilter === 'processing' && rawStatus === 'pending') ||
       (statusFilter === 'settlement_pending' && rawStatus === 'settlement_in_progress');
-    const createdDate = new Date(p.created_at);
-    const matchesDateFrom = !dateFrom || createdDate >= new Date(dateFrom + 'T00:00:00');
-    const matchesDateTo = !dateTo || createdDate <= new Date(dateTo + 'T23:59:59');
+    // Date From / Date To filter on the Expected Settlement Date shown in the
+    // table (instant = transaction moment +2h; cycles = shifted date at 11 PM IST).
+    let settlementMoment: number | null = null;
+    if (p.expected_settlement_at) {
+      settlementMoment = new Date(p.expected_settlement_at).getTime();
+    } else if (p.expected_settlement_date) {
+      settlementMoment = new Date(`${p.expected_settlement_date}T17:30:00.000Z`).getTime();
+    }
+    const matchesDateFrom = !dateFrom || (settlementMoment !== null && settlementMoment >= new Date(dateFrom + 'T00:00:00').getTime());
+    const matchesDateTo = !dateTo || (settlementMoment !== null && settlementMoment <= new Date(dateTo + 'T23:59:59').getTime());
     const rawSettlement = (p.settlement_time || '').toLowerCase();
     const matchesSettlement = settlementFilters.length === 0 ||
       settlementFilters.some(v =>
@@ -501,6 +508,11 @@ export default function ManualPayout() {
       case 'amount': return Number(p.net_amount || p.amount);
       case 'payoutMode': return p.payout_mode;
       case 'settlement': return formatSettlementTime(p.settlement_time);
+      case 'expectedSettlement': {
+        if (p.expected_settlement_at) return new Date(p.expected_settlement_at).getTime();
+        if (p.expected_settlement_date) return new Date(`${p.expected_settlement_date}T17:30:00.000Z`).getTime();
+        return null;
+      }
       case 'date': return new Date(p.created_at).getTime();
       default: return null;
     }
@@ -508,6 +520,7 @@ export default function ManualPayout() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginated = sortedData.slice((page - 1) * pageSize, page * pageSize);
+  const onSort = (key: string) => { handleSort(key); setPage(1); };
 
   if (permLoading) return null;
 
@@ -614,7 +627,7 @@ export default function ManualPayout() {
                 value={dateFrom}
                 onChange={e => { setDateFrom(e.target.value); setPage(1); }}
                 className="border-2 border-gray-300 rounded-xl px-2.5 py-2 focus:border-[#8c76f0] focus:outline-none bg-white text-sm text-gray-700"
-                title="From date"
+                title="From expected settlement date"
               />
               <span className="text-gray-400 text-xs">to</span>
               <input
@@ -622,7 +635,7 @@ export default function ManualPayout() {
                 value={dateTo}
                 onChange={e => { setDateTo(e.target.value); setPage(1); }}
                 className="border-2 border-gray-300 rounded-xl px-2.5 py-2 focus:border-[#8c76f0] focus:outline-none bg-white text-sm text-gray-700"
-                title="To date"
+                title="To expected settlement date"
               />
             </div>
             <p className="text-sm text-gray-500 whitespace-nowrap">
@@ -662,21 +675,21 @@ export default function ManualPayout() {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
-                    <SortableTh label="Reference" sortKey="reference" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Gateway" sortKey="gateway" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Card Last 4" sortKey="cardLast4" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Reference" sortKey="reference" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Gateway" sortKey="gateway" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Status" sortKey="status" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Card Last 4" sortKey="cardLast4" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Name on Card</th>
-                    <SortableTh label="Gateway Sttlmt" sortKey="gatewaySettlement" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Sender" sortKey="sender" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Beneficiary" sortKey="beneficiary" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Beneficiary Contact" sortKey="beneficiaryContact" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Bank / IFSC" sortKey="bankIfsc" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Amount" sortKey="amount" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Payout Mode" sortKey="payoutMode" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <SortableTh label="Settlement" sortKey="settlement" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Expected Settlement</th>
-                    <SortableTh label="Date" sortKey="date" sortConfig={sortConfig} onSort={handleSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Gateway Sttlmt" sortKey="gatewaySettlement" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Sender" sortKey="sender" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Beneficiary" sortKey="beneficiary" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Beneficiary Contact" sortKey="beneficiaryContact" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Bank / IFSC" sortKey="bankIfsc" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Amount" sortKey="amount" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Payout Mode" sortKey="payoutMode" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Settlement" sortKey="settlement" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Expected Settlement" sortKey="expectedSettlement" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTh label="Date" sortKey="date" sortConfig={sortConfig} onSort={onSort} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap" />
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">KYC</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Remark</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Actions</th>
